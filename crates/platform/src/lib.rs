@@ -10,6 +10,8 @@ pub mod clipboard;
 pub mod hyprland;
 #[cfg(target_os = "linux")]
 pub mod replace;
+#[cfg(target_os = "linux")]
+pub mod watch;
 
 /// A position in the space all monitors share, in logical pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]

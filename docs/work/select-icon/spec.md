@@ -46,7 +46,7 @@ Translate a selection with one click on a small icon next to it, choose the mode
 - Loading the model list sends the key to its own provider, as "Test" does today. No other host gets it.
 
 ## Plan
-- [ ] Riskiest first: watcher, delay and icon surface (`platform/src/watch.rs`, `app/src/bubble.rs`), with AC-1 to AC-8. Fallback when the watcher is too noisy: the icon waits for a mouse release bind in `sdich.lua`
+- [ ] Riskiest first: watcher, delay and icon surface (`platform/src/watch.rs`, `app/src/icon.rs`), with AC-1 to AC-8. Fallback when the watcher is too noisy: the icon waits for a mouse release bind in `sdich.lua`
 - [ ] Config fields and their checks (`core/src/config.rs`)
 - [ ] Model list in the provider form (`app/src/providers.rs`, `core/src/translator.rs`)
 - [ ] Settings tab (`app/src/settings.rs`, `app/src/window.rs`)

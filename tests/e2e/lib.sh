@@ -46,6 +46,27 @@ until_true() {
     sleep 0.02
   done
 }
+icon() { hyprctl layers -j | jq -c '[.. | objects | select(.namespace? == "sdich-icon")]'; }
+icon_gone() { [ "$(icon)" = "[]" ]; }
+icon_there() { [ "$(icon)" != "[]" ]; }
+click() { hypruse pointer click --foreground "$1" "$2" >"$work/click" 2>&1 || fail "click: $(cat "$work/click")"; }
+# Clicks at a position inside the main window.
+click_window() {
+  click $(hyprctl clients -j | jq -r --argjson x "$1" --argjson y "$2" \
+    '.[] | select(.class == "sdich") | "\(.at[0] + $x) \(.at[1] + $y)"')
+}
+shot() { [ -z "${SHOT:-}" ] || { sleep 0.4; grim "$SHOT-$1.png"; }; }
+# Translates TEXT through the popup and prints FIELD of the request the provider got.
+request_for() {
+  printf '%s' "$1" | wl-copy --primary
+  sleep 0.2
+  sdich selection
+  until_true 3 phase_is done || fail "no translation of '$1': $(sdich status --json)"
+  sdich close
+  until_true 1 popup_gone
+  requests | jq -r --arg text "$1" "select(.text == \$text) | .$2"
+}
+requests() { cat "$work/requests" 2>/dev/null || true; }
 phase_is() { [ "$(popup_field phase)" = "$1" ]; }
 popup_gone() { [ "$(popup)" = "[]" ]; }
 popup_there() { [ "$(popup)" != "[]" ]; }
@@ -67,10 +88,21 @@ load_keys() {
   wtype -p a -p v -p Return
   sleep 0.1
 }
+# On a desktop without a real keyboard, a new window gets no key from wtype before this Shift.
+type_text() {
+  dispatch 'hl.dsp.send_shortcut({ mods = "", key = "Shift_L" })'
+  sleep 0.2
+  wtype -d 10 "$1"
+}
 select_all() {
   load_keys
   dispatch 'hl.dsp.send_shortcut({ mods = "CTRL", key = "A" })'
   until_true 3 primary_is "$1" || fail "the selection is '$(wl-paste -p -n 2>/dev/null)'"
+}
+# Makes the daemon read a config that was edited by hand.
+reload() {
+  echo '{"command": "reload"}' | socat -t 5 - "UNIX-CONNECT:$SDICH_SOCKET" >"$work/reload"
+  jq -e .ok "$work/reload" >/dev/null || fail "reload: $(cat "$work/reload")"
 }
 primary_is() { [ "$(wl-paste -p -n 2>/dev/null)" = "$1" ]; }
 
@@ -86,6 +118,6 @@ trap cleanup EXIT
 trap 'echo "FAIL: line $LINENO: $BASH_COMMAND" >&2' ERR
 
 delay 0
-python3 "$root/tests/e2e/mock.py" "$port" "$work/delay" &
+python3 "$root/tests/e2e/mock.py" "$port" "$work" &
 dispatch "hl.dsp.focus({ workspace = $workspace })"
 sdich start >/dev/null

@@ -6,7 +6,7 @@ window_done() { [ "$(window_field phase)" = done ]; }
 sdich input
 until_true 5 title_active sdich || fail "the window is not active"
 sleep 0.3
-wtype "Good tools stay out of the way."
+type_text "Good tools stay out of the way."
 until_true 5 window_done || fail "no translation: $(sdich status --json)"
 [ "$(window_field text)" = "[dịch] Good tools stay out of the way." ] || fail "wrong: $(window_field text)"
 pass "AC-10 typed text was translated"

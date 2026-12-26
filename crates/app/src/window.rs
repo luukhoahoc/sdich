@@ -1,5 +1,5 @@
 //! The normal window: text to type or paste on the left, its translation on the right, and the
-//! providers on a second tab.
+//! providers and the settings on the other tabs.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,9 +14,10 @@ use gpui_kit::*;
 use sdich_core::translator::Translator;
 use serde_json::{Value, json};
 
-use crate::daemon;
+use crate::daemon::{self, Daemon};
 use crate::popup::Phase;
 use crate::providers::ProvidersView;
+use crate::settings::SettingsView;
 use crate::style;
 
 /// How long typing must stop before the text is sent.
@@ -26,6 +27,19 @@ const TYPING_PAUSE: Duration = Duration::from_millis(450);
 pub enum Tab {
     Translate,
     Providers,
+    Settings,
+}
+
+impl Tab {
+    const ALL: [Self; 3] = [Self::Translate, Self::Providers, Self::Settings];
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Translate => "Translate",
+            Self::Providers => "Providers",
+            Self::Settings => "Settings",
+        }
+    }
 }
 
 pub struct MainWindow {
@@ -33,6 +47,7 @@ pub struct MainWindow {
     pub tab: Tab,
     source: Entity<TextareaState>,
     providers: Entity<ProvidersView>,
+    settings: Entity<SettingsView>,
     /// A direction chosen with the swap button. `None` is automatic.
     to: Option<String>,
     result: Option<Phase>,
@@ -58,6 +73,7 @@ pub fn options(cx: &App) -> WindowOptions {
 
 impl MainWindow {
     pub fn new(
+        daemon: WeakEntity<Daemon>,
         translator: Arc<Translator>,
         tab: Tab,
         window: &mut Window,
@@ -71,11 +87,13 @@ impl MainWindow {
             }
         });
         let providers = cx.new(|cx| ProvidersView::new(translator.clone(), window, cx));
+        let settings = cx.new(|cx| SettingsView::new(daemon, translator.clone(), window, cx));
         let mut this = Self {
             translator,
             tab,
             source,
             providers,
+            settings,
             to: None,
             result: None,
             generation: 0,
@@ -93,6 +111,9 @@ impl MainWindow {
                 .source
                 .update(cx, |source, cx| source.focus(window, cx)),
             Tab::Providers => self.providers.update(cx, |view, cx| view.detect(cx)),
+            Tab::Settings => self
+                .settings
+                .update(cx, |view, cx| view.refresh(window, cx)),
         }
         cx.notify();
     }
@@ -111,7 +132,9 @@ impl MainWindow {
             Some(Phase::Failed(reason)) => ("failed", reason.as_str()),
         };
         json!({
-            "tab": if self.tab == Tab::Translate { "translate" } else { "providers" },
+            "tab": self.tab.name().to_lowercase(),
+            "providers": self.providers.read(cx).status(cx),
+            "settings": self.settings.read(cx).status(),
             "source": self.source.read(cx).value().as_ref(),
             "phase": phase,
             "text": text,
@@ -178,21 +201,16 @@ impl MainWindow {
             .py_2()
             .border_b_1()
             .border_color(cx.theme().border)
-            .child(style::mark(26.0))
+            .child(style::mark(26))
             .child(div().font_weight(FontWeight::SEMIBOLD).child("sdich"))
             .child(div().flex_1())
             .child(
                 TabBar::new("tabs")
                     .segmented()
-                    .children(["Translate", "Providers"])
+                    .children(Tab::ALL.map(Tab::name))
                     .selected_index(self.tab as usize)
                     .on_click(cx.listener(|this, index: &usize, window, cx| {
-                        let tab = if *index == 0 {
-                            Tab::Translate
-                        } else {
-                            Tab::Providers
-                        };
-                        this.show(tab, window, cx);
+                        this.show(Tab::ALL[*index], window, cx);
                     })),
             )
     }
@@ -318,6 +336,9 @@ impl Render for MainWindow {
                     })
                     .when(self.tab == Tab::Providers, |body| {
                         body.child(self.providers.clone())
+                    })
+                    .when(self.tab == Tab::Settings, |body| {
+                        body.child(self.settings.clone())
                     }),
             )
     }

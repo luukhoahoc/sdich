@@ -1,25 +1,36 @@
 //! What happens for each command. Blocking work runs on background threads.
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use gpui_kit::*;
 use sdich_core::ipc::{Request, Response};
 use sdich_core::theme::{self, Palette};
 use sdich_core::translator::{Exhausted, Translation, Translator};
-use sdich_core::{ocr, paths};
+use sdich_core::{lang, ocr, paths};
 use sdich_platform::hyprland::Hyprland;
-use sdich_platform::placement::{Placement, place};
+use sdich_platform::placement::{Placement, Side, place};
 use sdich_platform::replace::{self, Refusal};
+use sdich_platform::watch::{self, Watcher};
 use sdich_platform::{ActiveWindow, Monitor, capture, clipboard};
 use serde_json::{Value, json};
 
+use crate::icon::{self, Icon};
 use crate::popup::{self, Phase, Popup};
 use crate::style;
 use crate::window::{self, MainWindow, Tab};
 
 const THEME_CHECK: Duration = Duration::from_secs(1);
+/// How long a selection must stay the same before the icon shows. One drag is many changes.
+const ICON_DELAY: Duration = Duration::from_millis(250);
+const ICON_LIFE: Duration = Duration::from_secs(4);
+/// How often the focus is checked while the icon shows.
+const FOCUS_CHECK: Duration = Duration::from_millis(200);
+/// Long enough to draw one frame.
+const WARM_UP: Duration = Duration::from_millis(200);
+/// The class of the main window. Text selected there needs no icon.
+const OWN_CLASS: &str = "sdich";
 
 struct OpenPopup {
     window: AnyWindowHandle,
@@ -28,10 +39,21 @@ struct OpenPopup {
     origin: Option<ActiveWindow>,
 }
 
+struct OpenIcon {
+    window: AnyWindowHandle,
+    text: String,
+    scene: Scene,
+}
+
 pub struct Daemon {
     pub translator: Arc<Translator>,
     hyprland: Hyprland,
     popup: Option<OpenPopup>,
+    icon: Option<OpenIcon>,
+    /// Goes up with every change of the selection, so only the last one shows an icon.
+    icon_generation: u64,
+    /// Runs only while the icon is turned on.
+    watcher: Option<Watcher>,
     main: Option<(AnyWindowHandle, Entity<MainWindow>)>,
     /// Goes up when the popup closes or changes, so a late answer is dropped.
     generation: u64,
@@ -45,6 +67,7 @@ struct Scene {
     text: Option<String>,
     origin: Option<ActiveWindow>,
     placement: Placement,
+    icon: Placement,
     monitor: Option<Monitor>,
 }
 
@@ -79,6 +102,7 @@ fn read_scene(hyprland: &Hyprland, with_selection: bool) -> Result<Scene> {
         text,
         origin,
         placement: place(pointer, &area, popup::WIDTH, popup::MAX_HEIGHT),
+        icon: place(pointer, &area, icon::SIZE, icon::SIZE),
         monitor,
     })
 }
@@ -101,15 +125,18 @@ pub async fn handle(daemon: &Entity<Daemon>, request: Request, cx: &mut AsyncApp
         }
         Request::Input => open_main(daemon, Tab::Translate, None, cx).await,
         Request::Providers => open_main(daemon, Tab::Providers, None, cx).await,
+        Request::Settings => open_main(daemon, Tab::Settings, None, cx).await,
         Request::Close => {
             daemon.update(cx, |daemon, cx| daemon.close_popup(cx));
             Ok(Value::Null)
         }
         Request::Reload => {
             let translator = daemon.read_with(cx, |daemon, _| daemon.translator.clone());
-            cx.background_spawn(async move { translator.reload() })
-                .await
-                .map(|()| Value::Null)
+            let result = cx
+                .background_spawn(async move { translator.reload() })
+                .await;
+            daemon.update(cx, |daemon, cx| daemon.follow_selection(cx));
+            result.map(|()| Value::Null)
         }
         Request::Status => Ok(daemon.read_with(cx, |daemon, cx| daemon.status(cx))),
         Request::Quit => {
@@ -138,7 +165,10 @@ async fn show_selection(
     replace: bool,
     cx: &mut AsyncApp,
 ) -> Result<Value> {
-    let hyprland = daemon.read_with(cx, |daemon, _| daemon.hyprland.clone());
+    let hyprland = daemon.update(cx, |daemon, cx| {
+        daemon.close_icon(cx);
+        daemon.hyprland.clone()
+    });
     let scene = cx
         .background_spawn(async move { read_scene(&hyprland, true) })
         .await?;
@@ -165,6 +195,103 @@ async fn show_selection(
     Ok(json!({ "popup": "open" }))
 }
 
+fn display_of(scene: &Scene, cx: &App) -> Option<DisplayId> {
+    let monitor = scene.monitor.as_ref()?;
+    let origin = point(px(monitor.x), px(monitor.y));
+    cx.displays()
+        .into_iter()
+        .find(|display| display.bounds().origin == origin)
+        .map(|display| display.id())
+}
+
+/// The first window prepares the GPU, which takes longer than all other work of the first icon. An
+/// empty pixel does that before it is needed.
+fn warm_up(cx: &mut App) -> Task<Result<()>> {
+    cx.spawn(async move |cx| {
+        let corner = Placement {
+            left: 0.0,
+            side: Side::Below,
+            margin: 0.0,
+            max_height: 1.0,
+        };
+        let options = popup::surface("sdich-warm-up", corner, size(px(1.0), px(1.0)), None);
+        let window = cx
+            .update(|cx| cx.open_window(options, |_, cx| cx.new(|_| EmptyView)))
+            .await?;
+        cx.background_executor().timer(WARM_UP).await;
+        window.update(cx, |_, window, _| window.remove_window())
+    })
+}
+
+/// Shows the icon when the selection stays the same for a moment, and takes it away again.
+async fn offer_icon(daemon: WeakEntity<Daemon>, generation: u64, cx: &mut AsyncApp) -> Result<()> {
+    cx.background_executor().timer(ICON_DELAY).await;
+    let is_current = |daemon: &Daemon| daemon.icon_generation == generation;
+    let (current, hyprland, config) = daemon.read_with(cx, |daemon, _| {
+        let config = daemon.translator.config();
+        (is_current(daemon), daemon.hyprland.clone(), config)
+    })?;
+    if !current {
+        return Ok(());
+    }
+    let reader = hyprland.clone();
+    let scene = cx
+        .background_spawn(async move { read_scene(&reader, true) })
+        .await?;
+    let (Some(text), Some(origin)) = (scene.text.clone(), scene.origin.clone()) else {
+        return Ok(());
+    };
+    let hidden = config.icon_never_in.iter().map(String::as_str);
+    if !lang::is_translatable(&text)
+        || hidden
+            .chain([OWN_CLASS])
+            .any(|class| class.eq_ignore_ascii_case(&origin.class))
+        || !daemon.read_with(cx, |daemon, _| is_current(daemon))?
+    {
+        return Ok(());
+    }
+    let weak = daemon.clone();
+    let window = cx.update(|cx| {
+        let options = icon::options(scene.icon, display_of(&scene, cx));
+        cx.open_window(options, move |_, cx| cx.new(|_| Icon { daemon: weak }))
+    });
+    let window: AnyWindowHandle = window.await?.into();
+    let shown = daemon.update(cx, |daemon, cx| {
+        if is_current(daemon) {
+            daemon.icon = Some(OpenIcon {
+                window,
+                text,
+                scene,
+            });
+            return true;
+        }
+        let _ = window.update(cx, |_, window, _| window.remove_window());
+        false
+    })?;
+    if !shown {
+        return Ok(());
+    }
+    let opened = Instant::now();
+    while opened.elapsed() < ICON_LIFE {
+        cx.background_executor().timer(FOCUS_CHECK).await;
+        if !daemon.read_with(cx, |daemon, _| is_current(daemon))? {
+            return Ok(());
+        }
+        let hyprland = hyprland.clone();
+        let active = cx
+            .background_spawn(async move { hyprland.active_window() })
+            .await;
+        if !matches!(active, Ok(Some(window)) if window.address == origin.address) {
+            break;
+        }
+    }
+    daemon.update(cx, |daemon, cx| {
+        if is_current(daemon) {
+            daemon.close_icon(cx);
+        }
+    })
+}
+
 async fn open_popup(
     daemon: &Entity<Daemon>,
     text: String,
@@ -173,15 +300,7 @@ async fn open_popup(
 ) -> Result<()> {
     let weak = daemon.downgrade();
     let (window, view) = cx.update(|cx| {
-        let display = scene.monitor.as_ref().and_then(|monitor| {
-            cx.displays()
-                .into_iter()
-                .find(|display| {
-                    let origin = display.bounds().origin;
-                    origin == point(px(monitor.x), px(monitor.y))
-                })
-                .map(|display| display.id())
-        });
+        let display = display_of(&scene, cx);
         daemon.update(cx, |daemon, cx| daemon.refresh_theme(cx));
         let placement = scene.placement;
         let view = cx.new(|_| Popup::new(weak, text, placement));
@@ -208,9 +327,11 @@ async fn open_main(
     text: Option<String>,
     cx: &mut AsyncApp,
 ) -> Result<Value> {
-    let (existing, translator) = daemon.read_with(cx, |daemon, _| {
+    let (existing, translator) = daemon.update(cx, |daemon, cx| {
+        daemon.close_icon(cx);
         (daemon.main.clone(), daemon.translator.clone())
     });
+    let weak = daemon.downgrade();
     // Updating fails when the user has closed the window.
     let shown = existing.filter(|(window, view)| {
         window
@@ -226,7 +347,7 @@ async fn open_main(
             cx.update(|cx| {
                 daemon.update(cx, |daemon, cx| daemon.refresh_theme(cx));
                 open_window(window::options(cx), cx, move |window, cx| {
-                    cx.new(|cx| MainWindow::new(translator, tab, window, cx))
+                    cx.new(|cx| MainWindow::new(weak, translator, tab, window, cx))
                 })
             })
             .await?
@@ -248,16 +369,92 @@ impl Daemon {
     pub fn new(translator: Arc<Translator>, hyprland: Hyprland, cx: &mut Context<Self>) -> Self {
         let (palette, _) = theme::load(&paths::theme_dirs());
         style::apply(&palette, cx);
-        Self {
+        let mut this = Self {
             translator,
             hyprland,
             popup: None,
+            icon: None,
+            icon_generation: 0,
+            watcher: None,
             main: None,
             generation: 0,
             capturing: false,
             palette,
             theme_task: None,
+        };
+        this.follow_selection(cx);
+        this
+    }
+
+    /// Starts or stops watching the selection, as the settings say.
+    pub fn follow_selection(&mut self, cx: &mut Context<Self>) {
+        let wanted = self.translator.config().icon;
+        if wanted == self.watcher.is_some() {
+            return;
         }
+        if !wanted {
+            self.watcher = None;
+            self.close_icon(cx);
+            return;
+        }
+        let (sender, changes) = async_channel::unbounded();
+        self.watcher = Some(watch::start(move |has_text| {
+            let _ = sender.send_blocking(has_text);
+        }));
+        warm_up(cx).detach();
+        // Ends when the watcher is dropped, because the sender goes with it.
+        cx.spawn(async move |daemon, cx| {
+            while let Ok(has_text) = changes.recv().await {
+                let changed = daemon.update(cx, |daemon, cx| {
+                    daemon.close_icon(cx);
+                    if has_text && daemon.watcher.is_some() {
+                        let generation = daemon.icon_generation;
+                        cx.spawn(async move |daemon, cx| offer_icon(daemon, generation, cx).await)
+                            .detach();
+                    }
+                });
+                if changed.is_err() {
+                    return;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// Also stops an icon that has not opened yet.
+    fn close_icon(&mut self, cx: &mut Context<Self>) {
+        self.icon_generation += 1;
+        if let Some(icon) = self.icon.take() {
+            cx.defer(move |cx| {
+                let _ = icon
+                    .window
+                    .update(cx, |_, window, _| window.remove_window());
+            });
+        }
+    }
+
+    /// Opens the popup for the text the icon stands for.
+    pub fn open_icon(&mut self, cx: &mut Context<Self>) {
+        let Some(OpenIcon {
+            window,
+            text,
+            scene,
+        }) = self.icon.take()
+        else {
+            return;
+        };
+        self.icon_generation += 1;
+        let _ = window.update(cx, |_, window, _| window.remove_window());
+        self.close_popup(cx);
+        cx.spawn(async move |daemon, cx| {
+            let Some(daemon) = daemon.upgrade() else {
+                return;
+            };
+            if open_popup(&daemon, text.clone(), scene, cx).await.is_ok() {
+                daemon.update(cx, |daemon, cx| daemon.translate(text, None, cx));
+            }
+        })
+        .detach();
     }
 
     fn status(&self, cx: &App) -> Value {
@@ -385,6 +582,7 @@ impl Daemon {
             return;
         }
         self.close_popup(cx);
+        self.close_icon(cx);
         let hyprland = self.hyprland.clone();
         let lang = self.translator.config().ocr_lang;
         cx.spawn(async move |daemon, cx| {

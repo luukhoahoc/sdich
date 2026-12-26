@@ -24,6 +24,12 @@ pub fn name(code: &str) -> &str {
         .map_or(code, |(_, name)| name)
 }
 
+/// Whether a selection is worth offering a translation for. Numbers and symbols are not.
+pub fn is_translatable(text: &str) -> bool {
+    let text = text.trim();
+    text.chars().nth(1).is_some() && text.chars().any(char::is_alphabetic)
+}
+
 /// Letters that only Vietnamese uses among the supported languages, tone marks included.
 fn is_vietnamese_letter(letter: char) -> bool {
     matches!(
@@ -143,6 +149,16 @@ pub fn direction<'a>(text: &str, target: &'a str, second: &'a str) -> &'a str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn numbers_symbols_and_single_letters_are_not_translatable() {
+        for text in ["", " a ", "42", "1,250.00", "--> !!", " \n "] {
+            assert!(!is_translatable(text), "{text:?}");
+        }
+        for text in ["ok", "漢字", "3 files", "ừ!"] {
+            assert!(is_translatable(text), "{text:?}");
+        }
+    }
 
     #[test]
     fn direction_flips_only_for_the_target_language() {

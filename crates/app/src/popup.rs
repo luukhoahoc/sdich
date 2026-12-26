@@ -39,6 +39,22 @@ pub struct Popup {
 }
 
 pub fn options(placement: Placement, display: Option<DisplayId>) -> WindowOptions {
+    let height = FIRST_HEIGHT.min(placement.max_height);
+    surface(
+        "sdich-popup",
+        placement,
+        size(px(WIDTH), px(height)),
+        display,
+    )
+}
+
+/// A surface above the windows that never takes the keyboard.
+pub fn surface(
+    namespace: &str,
+    placement: Placement,
+    size: Size<Pixels>,
+    display: Option<DisplayId>,
+) -> WindowOptions {
     let (edge, top, bottom) = match placement.side {
         Side::Below => (Anchor::TOP, placement.margin, 0.0),
         Side::Above => (Anchor::BOTTOM, 0.0, placement.margin),
@@ -50,10 +66,10 @@ pub fn options(placement: Placement, display: Option<DisplayId>) -> WindowOption
         window_background: WindowBackgroundAppearance::Transparent,
         window_bounds: Some(WindowBounds::Windowed(Bounds {
             origin: Point::default(),
-            size: size(px(WIDTH), px(FIRST_HEIGHT.min(placement.max_height))),
+            size,
         })),
         kind: WindowKind::LayerShell(LayerShellOptions {
-            namespace: "sdich-popup".into(),
+            namespace: namespace.to_string(),
             layer: Layer::Overlay,
             anchor: edge | Anchor::LEFT,
             // Ignore the space the bar reserves, or every margin would be off by its height.
@@ -118,7 +134,7 @@ impl Popup {
             .flex()
             .items_center()
             .gap_2()
-            .child(style::mark(18.0))
+            .child(style::mark(18))
             .child(div().text_sm().font_weight(FontWeight::MEDIUM).child(title))
             .child(
                 div()

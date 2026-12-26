@@ -22,6 +22,10 @@ pub struct Config {
     pub ocr_lang: String,
     /// Window classes that never receive a paste.
     pub terminals: Vec<String>,
+    /// Shows an icon beside selected text. A click on it translates the text.
+    pub icon: bool,
+    /// Window classes where the icon never shows.
+    pub icon_never_in: Vec<String>,
     pub providers: BTreeMap<String, ProviderConfig>,
 }
 
@@ -59,6 +63,8 @@ impl Default for Config {
             ]
             .map(String::from)
             .to_vec(),
+            icon: true,
+            icon_never_in: Vec::new(),
             providers: BTreeMap::new(),
         }
     }
@@ -122,6 +128,21 @@ impl Config {
         self.chain.retain(|id| id != provider);
     }
 
+    /// Keeps both languages different, because equal ones would translate a text into itself.
+    pub fn set_target(&mut self, code: &str) {
+        let old = std::mem::replace(&mut self.target, code.into());
+        if self.second == code {
+            self.second = old;
+        }
+    }
+
+    pub fn set_second(&mut self, code: &str) {
+        let old = std::mem::replace(&mut self.second, code.into());
+        if self.target == code {
+            self.target = old;
+        }
+    }
+
     pub fn use_first(&mut self, provider: &str) {
         self.disable(provider);
         self.chain.insert(0, provider.into());
@@ -146,6 +167,41 @@ mod tests {
         assert_eq!(config.chain, ["groq", "google"]);
         config.save(dir.path()).unwrap();
         assert_eq!(Config::load(dir.path()).unwrap(), config);
+    }
+
+    #[test]
+    fn a_config_of_the_first_version_loads_with_the_icon_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = r#"
+target = "vi"
+second = "en"
+chain = ["groq", "google"]
+ocr_lang = "eng"
+terminals = ["kitty"]
+
+[providers.groq]
+model = "some-model"
+
+[[providers.groq.keys]]
+id = "k1"
+tail = "x9Qa"
+"#;
+        std::fs::write(dir.path().join(FILE), old).unwrap();
+        let config = Config::load(dir.path()).unwrap();
+        assert!(config.icon && config.icon_never_in.is_empty());
+        assert_eq!(config.chain, ["groq", "google"]);
+        assert_eq!(config.providers["groq"].keys[0].tail, "x9Qa");
+    }
+
+    #[test]
+    fn the_two_languages_never_become_equal() {
+        let mut config = Config::default();
+        config.set_target("en");
+        assert_eq!((&*config.target, &*config.second), ("en", "vi"));
+        config.set_second("en");
+        assert_eq!((&*config.target, &*config.second), ("vi", "en"));
+        config.set_target("ja");
+        assert_eq!((&*config.target, &*config.second), ("ja", "en"));
     }
 
     #[test]

@@ -354,9 +354,9 @@ impl Http {
     }
 
     /// Chat models the endpoint offers, best guess first.
-    pub fn models(&self, endpoint: &Endpoint) -> Result<Vec<String>, Failure> {
+    pub fn models(&self, endpoint: &Endpoint) -> Result<ModelList, Failure> {
         let list = self.get(endpoint, "/models")?;
-        Ok(rank_models(&list, endpoint.preset))
+        Ok(model_list(&list, endpoint.preset))
     }
 
     pub fn translate(&self, endpoint: &Endpoint, text: &str, to: &str) -> Result<String, Failure> {
@@ -464,8 +464,20 @@ fn split(text: &str, limit: usize) -> Vec<&str> {
     parts.push(rest);
     parts
 }
+/// What a service offers for translation.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ModelList {
+    /// Used when the user chose no model. `None` when none is safe to pick.
+    pub automatic: Option<String>,
+    /// Every chat model, the ones sdich would pick first.
+    pub names: Vec<String>,
+}
 
-fn rank_models(list: &Value, preset: &Preset) -> Vec<String> {
+fn model_list(list: &Value, preset: &Preset) -> ModelList {
+    let has = |id: &str, words: &[&str]| {
+        let id = id.to_lowercase();
+        words.iter().any(|word| id.contains(word))
+    };
     const NOT_CHAT: &[&str] = &[
         "whisper",
         "tts",
@@ -482,37 +494,48 @@ fn rank_models(list: &Value, preset: &Preset) -> Vec<String> {
         "orpheus",
         "live",
         "robotics",
-        "toolcall",
-        "code",
         "aqa",
     ];
+    // They answer, but a general model translates better.
+    const SPECIAL: &[&str] = &["toolcall", "code"];
     let entries = list["data"].as_array().or(list.as_array());
-    let mut names: Vec<String> = entries
-        .into_iter()
-        .flatten()
-        // OpenRouter mixes paid and free models. Without a chosen model only free ones may be used.
-        .filter(|model| preset.id != "openrouter" || is_free(model))
-        // A router can sit in front of a paid account, and its list has no prices.
-        .filter(|model| {
-            let id = model["id"].as_str().unwrap_or_default();
-            !preset.is_router() || id.to_lowercase().contains("free")
-        })
-        .filter_map(|model| model["id"].as_str())
-        .map(|id| id.strip_prefix("models/").unwrap_or(id))
-        .filter(|id| {
-            let id = id.to_lowercase();
-            !NOT_CHAT.iter().any(|word| id.contains(word))
-        })
-        .map(String::from)
-        .collect();
-    names.sort_by_key(|name| {
+    let mut picks: Vec<String> = Vec::new();
+    let mut others: Vec<String> = Vec::new();
+    for model in entries.into_iter().flatten() {
+        let Some(id) = model["id"].as_str() else {
+            continue;
+        };
+        let id = id.strip_prefix("models/").unwrap_or(id);
+        if has(id, NOT_CHAT) {
+            continue;
+        }
+        // OpenRouter mixes paid and free models, and a router can sit in front of a paid account
+        // without prices in its list. Only free ones may be used without a choice of the user.
+        let costs_nothing = match preset.id {
+            "openrouter" => is_free(model),
+            _ => !preset.is_router() || has(id, &["free"]),
+        };
+        if costs_nothing && !has(id, SPECIAL) {
+            picks.push(id.into());
+        } else {
+            others.push(id.into());
+        }
+    }
+    picks.sort_by_key(|name| {
         preset
             .model_hints
             .iter()
             .position(|hint| name.contains(hint))
             .unwrap_or(usize::MAX)
     });
-    names
+    others.sort();
+    ModelList {
+        automatic: preset
+            .default_model
+            .map(String::from)
+            .or_else(|| picks.first().cloned()),
+        names: picks.into_iter().chain(others).collect(),
+    }
 }
 
 fn is_free(model: &Value) -> bool {
@@ -566,8 +589,13 @@ mod tests {
             { "id": "google/gemma-4:free", "pricing": { "prompt": "0", "completion": "0" } },
             { "id": "google/lyria-4", "pricing": { "prompt": "0", "completion": "0" } },
         ]});
-        let ranked = rank_models(&list, preset("openrouter").unwrap());
-        assert_eq!(ranked, ["google/gemma-4:free", "openrouter/free"]);
+        let offered = model_list(&list, preset("openrouter").unwrap());
+        assert_eq!(offered.automatic.unwrap(), "google/gemma-4:free");
+        // The paid one can still be chosen by hand.
+        assert_eq!(
+            offered.names,
+            ["google/gemma-4:free", "openrouter/free", "google/gemma-9"]
+        );
     }
 
     #[test]
@@ -578,12 +606,13 @@ mod tests {
             { "id": "oc/deepseek-v4-flash-free" },
         ]});
         let router = preset("9router").unwrap();
-        assert_eq!(
-            rank_models(&list, router),
-            ["oc/deepseek-v4-flash-free", "oc/iceman-free"]
-        );
+        let offered = model_list(&list, router);
+        assert_eq!(offered.automatic.unwrap(), "oc/deepseek-v4-flash-free");
+        assert_eq!(offered.names.last().unwrap(), "cx/gpt-6-luna");
         let paid = json!({ "data": [{ "id": "cx/gpt-6-luna" }] });
-        assert!(rank_models(&paid, router).is_empty());
+        assert_eq!(model_list(&paid, router).automatic, None);
+        let own = model_list(&paid, preset("omniroute").unwrap());
+        assert_eq!(own.automatic.unwrap(), "auto");
     }
 
     #[test]

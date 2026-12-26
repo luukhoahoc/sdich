@@ -1,13 +1,19 @@
 //! The background process of sdich. It owns the windows and answers the command line.
 
 #[cfg(target_os = "linux")]
+mod choice;
+#[cfg(target_os = "linux")]
 mod daemon;
+#[cfg(target_os = "linux")]
+mod icon;
 #[cfg(target_os = "linux")]
 mod popup;
 #[cfg(target_os = "linux")]
 mod providers;
 #[cfg(target_os = "linux")]
 mod server;
+#[cfg(target_os = "linux")]
+mod settings;
 #[cfg(target_os = "linux")]
 mod style;
 #[cfg(target_os = "linux")]

@@ -1,19 +1,26 @@
 //! The Omarchy palette as GPUI colours, and the mark of the app.
 
-use std::sync::{Arc, LazyLock};
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, Mutex};
 
 use gpui_kit::component::{Theme, ThemeMode};
 use gpui_kit::{App, Hsla, Image, ImageFormat, Img, Rgba, Styled as _, img, px};
 use sdich_core::theme::Palette;
 
-static MARK: LazyLock<Arc<Image>> = LazyLock::new(|| {
-    let svg = include_bytes!("../../../assets/sdich-small.svg").to_vec();
-    Arc::new(Image::from_bytes(ImageFormat::Svg, svg))
-});
+const MARK: &str = include_str!("../../../assets/sdich-small.svg");
+static MARKS: LazyLock<Mutex<HashMap<u32, Arc<Image>>>> = LazyLock::new(Mutex::default);
 
 /// The app mark, drawn for small sizes.
-pub fn mark(size: f32) -> Img {
-    img(MARK.clone()).size(px(size)).flex_none()
+pub fn mark(size: u32) -> Img {
+    let mut marks = MARKS.lock().unwrap();
+    let image = marks.entry(size).or_insert_with(|| {
+        // GPUI draws an SVG at the size in the file and then shrinks it without smoothing, so the
+        // file must name the size on the screen.
+        let sized = format!("<svg width=\"{size}\" height=\"{size}\"");
+        let svg = MARK.replacen("<svg", &sized, 1);
+        Arc::new(Image::from_bytes(ImageFormat::Svg, svg.into_bytes()))
+    });
+    img(image.clone()).size(px(size as f32)).flex_none()
 }
 
 pub fn colour(hex: &str) -> Hsla {

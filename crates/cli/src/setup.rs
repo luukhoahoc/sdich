@@ -18,8 +18,8 @@ hl.bind("SUPER + ALT + D", hl.dsp.exec_cmd("sdich replace"), { description = "Re
 hl.bind("SUPER + Y", hl.dsp.exec_cmd("sdich input"), { description = "Open the translate window" })
 hl.bind("SUPER + ALT + T", hl.dsp.exec_cmd("sdich ocr"), { description = "Translate a screen region" })
 
--- The popup appears at once, without the layer animation.
-hl.layer_rule({ match = { namespace = "^sdich-popup$" }, no_anim = true })
+-- The popup and the icon appear at once, without the layer animation.
+hl.layer_rule({ match = { namespace = "^sdich-(popup|icon)$" }, no_anim = true })
 -- The translate window floats in the middle.
 hl.window_rule({ match = { class = "^sdich$" }, float = true, center = true })
 
@@ -71,7 +71,7 @@ mod tests {
 
         let printed = hyprland(dir.path(), false).unwrap();
         assert!(printed.text.contains("sdich selection"));
-        assert!(printed.text.contains("sdich-popup"));
+        assert!(printed.text.contains("sdich-(popup|icon)"));
         assert!(!dir.path().join(FILE).exists());
 
         let written = hyprland(dir.path(), true).unwrap();

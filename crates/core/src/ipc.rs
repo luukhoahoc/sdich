@@ -17,6 +17,8 @@ pub enum Request {
     Input,
     /// Open the window on the providers tab.
     Providers,
+    /// Open the window on the settings tab.
+    Settings,
     /// Drag a region of the screen and translate the text in it.
     Ocr,
     /// Close the popup.

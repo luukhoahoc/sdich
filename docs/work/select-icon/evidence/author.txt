@@ -1,0 +1,3 @@
+2026-12-26 16:12 +07, Lưu Khoa Học, after using the installed build
+Question: is the icon fine, and is it in the way in any app (browser, editor, terminal)?
+Answer: "Ổn nha không vướng"

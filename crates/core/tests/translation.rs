@@ -179,6 +179,9 @@ fn a_model_is_picked_and_no_text_or_key_reaches_a_file() {
     let dir = tempfile::tempdir().unwrap();
     let translator = open(dir.path(), &[], &[("groq", &mock.url)], None);
     translator.add_key("groq", "secret-key-cccc").unwrap();
+    let offered = translator.models("groq").unwrap();
+    assert_eq!(offered.automatic.as_deref(), Some("qwen-5"));
+    assert_eq!(offered.names, ["qwen-5", "zeta"]);
     translator.translate("SOURCE-SENTINEL", None).unwrap();
 
     let log = std::fs::read_to_string(dir.path().join("log/sdich.log")).unwrap();
@@ -200,4 +203,25 @@ fn deepl_uses_its_own_header_and_language_codes() {
     let seen = mock.seen.lock().unwrap();
     assert_eq!(seen[0].authorization, "DeepL-Auth-Key deepl-key-0000:fx");
     assert!(seen[0].body.contains("EN-US"));
+}
+
+#[test]
+fn a_change_keeps_what_another_program_wrote_to_the_config() {
+    let dir = tempfile::tempdir().unwrap();
+    let translator = open(dir.path(), &["google"], &[], None);
+    let mut edited = translator.config();
+    edited.ocr_lang = "eng+vie".into();
+    edited.add_key("groq", "x9Qa");
+    edited.save(dir.path()).unwrap();
+
+    translator.update(|config| config.icon = false).unwrap();
+    let config = Config::load(dir.path()).unwrap();
+    assert!(!config.icon);
+    assert_eq!(config.ocr_lang, "eng+vie");
+    assert_eq!(config.providers["groq"].keys.len(), 1);
+
+    std::fs::write(dir.path().join("config.toml"), "not toml [").unwrap();
+    assert!(translator.update(|config| config.icon = true).is_err());
+    let text = std::fs::read_to_string(dir.path().join("config.toml")).unwrap();
+    assert_eq!(text, "not toml [");
 }

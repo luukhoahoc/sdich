@@ -35,10 +35,32 @@ fn package_for(lang: &str) -> String {
     }
 }
 
+/// The packs in the output of `tesseract --list-langs`.
+fn packs(listing: &str) -> Vec<String> {
+    listing
+        .lines()
+        .skip(1)
+        .map(|line| line.trim().to_string())
+        .collect()
+}
+
+/// Installed languages. `osd` only finds the direction of a page, so it is left out.
+pub fn installed() -> Vec<String> {
+    let listing = Command::new("tesseract").arg("--list-langs").output();
+    let mut packs = listing
+        .map(|output| packs(&String::from_utf8_lossy(&output.stdout)))
+        .unwrap_or_default();
+    packs.retain(|pack| pack != "osd");
+    packs
+}
+
 /// Checks every pack in `wanted` (`eng+vie`) against the output of `tesseract --list-langs`.
 fn check_packs(wanted: &str, listing: &str) -> Result<(), OcrError> {
-    let installed: Vec<&str> = listing.lines().skip(1).map(str::trim).collect();
-    match wanted.split('+').find(|lang| !installed.contains(lang)) {
+    let installed = packs(listing);
+    match wanted
+        .split('+')
+        .find(|lang| !installed.iter().any(|pack| pack == lang))
+    {
         Some(lang) => Err(OcrError::MissingPack {
             lang: lang.into(),
             package: package_for(lang),

@@ -13,7 +13,7 @@ use crate::keystore::KeyStore;
 use crate::lang;
 use crate::log::{Event, Log};
 use crate::pool::{Key, KeyState, Pool};
-use crate::provider::{self, Endpoint, Failure, Http, Kind, Preset};
+use crate::provider::{self, Endpoint, Failure, Http, Kind, ModelList, Preset};
 
 const CACHE_LIMIT: usize = 200;
 
@@ -95,6 +95,8 @@ pub struct Translator {
     config_dir: PathBuf,
     log: Log,
     state: Mutex<State>,
+    /// Held from reading the config to writing it, so two changes never undo each other.
+    saving: Mutex<()>,
 }
 
 impl Translator {
@@ -112,6 +114,7 @@ impl Translator {
                 models: HashMap::new(),
                 cache: HashMap::new(),
             }),
+            saving: Mutex::new(()),
         })
     }
 
@@ -137,7 +140,9 @@ impl Translator {
 
     /// Changes the config and saves it. Nothing changes in memory when saving fails.
     pub fn update(&self, change: impl FnOnce(&mut Config)) -> Result<()> {
-        let mut config = self.config();
+        let _saving = self.saving.lock().unwrap();
+        // From the file, because the command line or an editor may have changed it.
+        let mut config = Config::load(&self.config_dir)?;
         change(&mut config);
         config.save(&self.config_dir)?;
         self.reload()
@@ -152,7 +157,9 @@ impl Translator {
         if secret.is_empty() || secret.contains(char::is_whitespace) {
             bail!("a key is one word without spaces");
         }
-        let mut config = self.config();
+        let _saving = self.saving.lock().unwrap();
+        // From the file, because the command line or an editor may have changed it.
+        let mut config = Config::load(&self.config_dir)?;
         let known = config
             .providers
             .get(provider)
@@ -248,6 +255,22 @@ impl Translator {
             }
         }
         result
+    }
+
+    /// Asks a provider for its models, with a key from its pool.
+    pub fn models(&self, provider: &str) -> Result<ModelList, Failure> {
+        let preset = provider::preset(provider).ok_or(Failure::NoModel)?;
+        let endpoint = {
+            let state = self.state.lock().unwrap();
+            let key = state.pools[preset.id].pick(Instant::now());
+            Endpoint {
+                preset,
+                base_url: base_url(&state.config, preset),
+                model: None,
+                secret: key.and_then(|key| key.secret),
+            }
+        };
+        self.http.models(&endpoint)
     }
 
     pub fn direction(&self, text: &str) -> String {
@@ -385,7 +408,7 @@ impl Translator {
                 .or_else(|| state.models.get(id).cloned());
         }
         if endpoint.model.is_none() {
-            let best = self.http.models(endpoint)?.into_iter().next();
+            let best = self.http.models(endpoint)?.automatic;
             let best = best.ok_or(Failure::NoModel)?;
             let mut state = self.state.lock().unwrap();
             state.models.insert(id.into(), best.clone());

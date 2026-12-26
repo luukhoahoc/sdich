@@ -1,0 +1,109 @@
+Run 2026-12-26 15:53:48 +0700 in a nested Hyprland (1050x700) with a mock provider. HEAD 1e73232 plus uncommitted changes.
+e9d6c25fc22b2b0043c29538e72d8d1c4099fb8cf415abffed3c0afb9f4d5a05  target/release/sdich
+4429e48f2f89848257c525a1575d6d3a40ee26470498fa53694727c3d3e9cd06  target/release/sdich-daemon
+
+== icon exit 0
+ok: AC-7 the idle daemon and watcher used 0 CPU ticks in 8 s
+ok: AC-1 the icon opened 262 ms after a mouse selection and the focus stayed
+ok: AC-4 no request and no log line before the click
+ok: AC-3 a click on the icon opened the popup with the translation of 'n idle window draws nothing.'
+ok: AC-1 the icon is whole on the screen at the edges
+ok: AC-1 the slowest of 10 icons took 290 ms
+ok: AC-2 20 quick changes opened one icon
+ok: AC-5 the icon left after 3991 ms
+ok: AC-5 the icon left when the selection was cleared
+ok: AC-5 a new selection takes the old icon away and gets its own
+ok: AC-5 the hotkey takes the icon away
+ok: AC-5 the icon left when another window got the focus
+ok: AC-6 no icon for one letter, a number and sensitive text
+ok: AC-6 no icon in the app 'yad' while it is in the list
+ok: AC-6 no icon in the window of sdich
+ok: AC-8 a killed watcher starts again
+ok: AC-7 no watcher runs while the icon is off
+ok: AC-8 the watcher ends with a killed daemon
+sdich is running
+ok: AC-8 the watcher starts once setpriv is installed
+== models exit 0
+ok: AC-9 a model found by typing is saved and is in the next request
+ok: AC-9 the list has no speech model
+ok: AC-10 Automatic uses the model shown in brackets
+ok: AC-11 the reason is shown: unreachable (server error)
+ok: AC-11 a typed model name is saved and used
+== settings exit 0
+ok: AC-12 the target language is saved and used
+ok: AC-12 the same second language swaps the two
+ok: AC-12 the list of apps is saved while typing
+ok: AC-12 a second OCR language is saved
+ok: AC-12 the icon switch starts and stops the watcher
+ok: AC-12 keys, providers, order and terminals stayed the same
+ok: AC-12 text typed just before the window closes is saved
+== selection exit 0
+ok: AC-1 the popup shows the translation
+ok: AC-2 the active window stayed 0x55ad276fb360
+ok: AC-5 the same hotkey closes the popup
+ok: AC-5 a new translation takes the place of the old popup
+== placement exit 0
+ok: AC-3 pointer 700 400: [272,278,420,110]
+ok: AC-3 pointer 1040 400: [612,278,420,110]
+ok: AC-3 pointer 700 690: [272,568,420,110]
+ok: AC-3 pointer 1040 690: [612,568,420,110]
+ok: AC-3 pointer 10 40: [18,52,420,110]
+== latency exit 0
+AC-4 median 28 ms, fastest 25, slowest 63
+daemon memory: Rss: 164 MB  Pss: 105 MB  
+== replace exit 0
+ok: AC-7 exactly the selection was replaced, no Enter, clipboard kept
+ok: AC-8 nothing was pasted after the focus moved
+ok: AC-9 a terminal gets the popup and no paste
+== input exit 0
+ok: AC-10 typed text was translated
+== buttons exit 0
+ok: AC-5 the popup's Copy button works and the focus stays
+ok: AC-5 the close button closes the popup
+ok: AC-10 the window's Copy button works
+== theme exit 0
+ok: AC-23 the open window changed colours after 927 ms
+== region exit 0
+ok: AC-13 the region was read and translated
+ok: the picture was deleted
+== secrets exit 0
+ok: AC-20 the key was only in the keyring, and is deleted again
+ok: AC-22 the log has 1 line(s) and no text
+== lifecycle exit 0
+ok: without a selection the popup says so
+ok: nine quick presses leave one popup
+ok: a late answer does not reopen a closed popup
+ok: a changed selection is not overwritten
+ok: an image in the clipboard survives a replacement
+ok: a long text stays on the screen
+ok: one window, and it opens again after closing
+ok: the daemon survives restarts, a crash and a double start
+ok: a dead provider is named: No provider answered. Custom: unreachable (connection failed)
+== providers exit 0
+ok: 20000 characters
+ok: emoji and lines
+ok: html: 'sdich: No provider answered. Custom: unexpected answer'
+ok: empty: 'sdich: No provider answered. Custom: unexpected answer'
+ok: 500: 'sdich: No provider answered. Custom: unreachable (server error)'
+ok: hang: 'sdich: No provider answered. Custom: unreachable (timeout)'
+ok: gave up after 30 s
+ok: empty key: 'sdich: a key is one word without spaces'
+ok: key with a space: 'sdich: a key is one word without spaces'
+ok: unknown provider: 'sdich: unknown provider'
+ok: add a key: 'Stored …AAAA for custom'
+ok: add a key: 'Stored …BBBB for custom'
+ok: the same key again: 'sdich: this key is already in the pool'
+ok: 429 on the first key, the second answered
+ok: 401 on the first key, the second answered
+ok: test shows the bad key: 'k1 …AAAA: invalid key (401)\nk2 …BBBB: valid (200)'
+ok: a provider that echoes the key: 'sdich: No provider answered. Custom: key …AAAA request refused (400)'
+ok: no full key in output, config or log
+ok: store a bad key for a router: 'Stored …AAAA for 9router'
+ok: its public model list does not hide that: 'k1 …AAAA: invalid key (401)'
+ok: add the good key: 'Stored …BBBB for 9router'
+ok: test the good key: 'k2 …BBBB: valid (200)'
+ok: 9Router answers: '[dịch] Text four'
+ok: the next router answers: '[dịch] Text five'
+ok: a free model for 9Router, auto for OmniRoute
+ok: broken config: 'sdich: ~/.hermes/cache/scratch/tmpntwsgbeq/config/config.toml is not valid:'
+ok: the broken config was not changed

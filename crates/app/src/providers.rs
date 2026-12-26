@@ -5,6 +5,8 @@ use std::sync::Arc;
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::searchable_list::SearchableVec;
+use gpui_kit::component::select::{Select, SelectEvent, SelectState};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -12,13 +14,31 @@ use gpui_kit::*;
 use sdich_core::detect::{self, Found, LocalServer};
 use sdich_core::paths;
 use sdich_core::pool::KeyState;
-use sdich_core::provider;
+use sdich_core::provider::{self, Failure, Kind, ModelList};
 use sdich_core::translator::{ProviderView, Translator};
+use serde_json::{Value, json};
+
+use crate::choice::{Choice, Choices};
 
 struct Message {
     text: String,
     good: bool,
 }
+
+/// The models of the provider whose form is open.
+enum Models {
+    /// The provider has none, or needs a key first.
+    None,
+    Loading,
+    Ready {
+        list: Entity<Choices>,
+        _chosen: Subscription,
+    },
+    Failed(String),
+}
+
+/// What a model list depends on. It is loaded again when one of these changes.
+type ModelSource = (&'static str, String, Vec<String>);
 
 pub struct ProvidersView {
     translator: Arc<Translator>,
@@ -29,7 +49,10 @@ pub struct ProvidersView {
     open: Option<&'static str>,
     key_input: Entity<InputState>,
     url_input: Entity<InputState>,
+    /// Only used when the list of models cannot be loaded.
     model_input: Entity<InputState>,
+    models: Models,
+    models_of: Option<ModelSource>,
     /// The last result for a provider (`groq`) or a key (`groq/k1`).
     messages: HashMap<String, Message>,
 }
@@ -50,7 +73,9 @@ impl ProvidersView {
             url_input: cx
                 .new(|cx| InputState::new(window, cx).placeholder("http://127.0.0.1:11434/v1")),
             model_input: cx
-                .new(|cx| InputState::new(window, cx).placeholder("Model (empty: automatic)")),
+                .new(|cx| InputState::new(window, cx).placeholder("Model name (empty: automatic)")),
+            models: Models::None,
+            models_of: None,
             messages: HashMap::new(),
         }
     }
@@ -79,6 +104,7 @@ impl ProvidersView {
         &mut self,
         slot: String,
         work: impl FnOnce(&Translator) -> Result<String, String> + Send + 'static,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let message = Message {
@@ -88,74 +114,213 @@ impl ProvidersView {
         self.messages.insert(slot.clone(), message);
         cx.notify();
         let translator = self.translator.clone();
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             let result = cx.background_spawn(async move { work(&translator) }).await;
-            let _ = this.update(cx, |this, cx| {
+            let _ = this.update_in(cx, |this, window, cx| {
                 let good = result.is_ok();
                 let (Ok(text) | Err(text)) = result;
                 this.messages.insert(slot, Message { text, good });
                 this.list = this.translator.providers();
+                this.load_models(window, cx);
                 cx.notify();
             });
         })
         .detach();
     }
 
-    fn add_key(&mut self, provider: &'static str, secret: String, cx: &mut Context<Self>) {
+    /// Loads the models for the open form, unless the list that is shown still fits.
+    fn load_models(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let source = self
+            .open
+            .and_then(|open| self.list.iter().find(|view| view.id == open))
+            .filter(|view| view.kind == Kind::OpenAi)
+            .filter(|view| {
+                if view.local {
+                    !view.base_url.is_empty()
+                } else {
+                    !view.keys.is_empty()
+                }
+            })
+            .map(|view| {
+                let keys = view.keys.iter().map(|key| key.id.clone()).collect();
+                (view.id, view.base_url.clone(), keys)
+            });
+        if source == self.models_of {
+            return;
+        }
+        self.models_of = source.clone();
+        let Some(source) = source else {
+            self.models = Models::None;
+            return;
+        };
+        self.models = Models::Loading;
+        let translator = self.translator.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let provider = source.0;
+            let offered = cx
+                .background_spawn(async move { translator.models(provider) })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                // The user may have opened another form in the meantime.
+                if this.models_of.as_ref() == Some(&source) {
+                    this.show_models(provider, offered, window, cx);
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn chosen_model(&self, provider: &str) -> Option<String> {
+        self.translator
+            .config()
+            .providers
+            .get(provider)
+            .and_then(|entry| entry.model.clone())
+    }
+
+    fn show_models(
+        &mut self,
+        provider: &'static str,
+        offered: Result<ModelList, Failure>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let offered = match offered {
+            Ok(offered) if !offered.names.is_empty() => offered,
+            Ok(_) => {
+                self.models = Models::Failed("the provider offers no chat model".into());
+                return;
+            }
+            Err(failure) => {
+                self.models = Models::Failed(failure.to_string());
+                return;
+            }
+        };
+        let chosen = self.chosen_model(provider).unwrap_or_default();
+        let automatic = match offered.automatic {
+            Some(name) => format!("Automatic ({name})"),
+            None => "Automatic (no free model found)".into(),
+        };
+        let mut choices = vec![Choice::new(automatic, "")];
+        if !chosen.is_empty() && !offered.names.contains(&chosen) {
+            choices.push(Choice::new(format!("{chosen} (not in the list)"), &chosen));
+        }
+        choices.extend(offered.names.iter().map(|name| Choice::new(name, name)));
+        let list = cx.new(|cx| {
+            let mut list =
+                SelectState::new(SearchableVec::new(choices), None, window, cx).searchable(true);
+            list.set_selected_value(&chosen, window, cx);
+            list
+        });
+        let subscription = cx.subscribe_in(
+            &list,
+            window,
+            move |this, _, event: &SelectEvent<SearchableVec<Choice>>, window, cx| {
+                let SelectEvent::Confirm(Some(name)) = event else {
+                    return;
+                };
+                this.save_model(provider, name.clone(), window, cx);
+            },
+        );
+        self.models = Models::Ready {
+            list,
+            _chosen: subscription,
+        };
+    }
+
+    /// An empty name means automatic.
+    fn save_model(
+        &mut self,
+        provider: &'static str,
+        name: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let model = Some(name.trim().to_string()).filter(|name| !name.is_empty());
+        self.run(
+            provider.into(),
+            move |translator| {
+                translator
+                    .update(|config| {
+                        config.providers.entry(provider.into()).or_default().model = model;
+                    })
+                    .map(|()| "model saved".into())
+                    .map_err(|error| error.to_string())
+            },
+            window,
+            cx,
+        );
+    }
+
+    pub fn status(&self, cx: &App) -> Value {
+        let (state, chosen) = match &self.models {
+            Models::None => ("none", None),
+            Models::Loading => ("loading", None),
+            Models::Ready { list, .. } => ("ready", list.read(cx).selected_value().cloned()),
+            Models::Failed(reason) => (reason.as_str(), None),
+        };
+        json!({ "open": self.open, "models": state, "chosen": chosen })
+    }
+
+    fn add_key(
+        &mut self,
+        provider: &'static str,
+        secret: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.run(
             provider.into(),
             move |translator| match translator.add_key(provider, &secret) {
                 Ok(()) => Ok(format!("added …{}", sdich_core::tail(secret.trim()))),
                 Err(error) => Err(error.to_string()),
             },
+            window,
             cx,
         );
     }
 
     fn toggle_form(&mut self, view: &ProviderView, window: &mut Window, cx: &mut Context<Self>) {
         self.open = (self.open != Some(view.id)).then_some(view.id);
-        let config = self.translator.config();
-        let settings = config.providers.get(view.id);
-        let url = view.base_url.clone();
-        let model = settings
-            .and_then(|entry| entry.model.clone())
-            .unwrap_or_default();
+        let model = self.chosen_model(view.id).unwrap_or_default();
         for (input, value) in [
             (&self.key_input, String::new()),
-            (&self.url_input, url),
+            (&self.url_input, view.base_url.clone()),
             (&self.model_input, model),
         ] {
             input.update(cx, |input, cx| input.set_value(value, window, cx));
         }
+        // Opening the form again is the way to retry a list that failed.
+        self.models_of = None;
+        self.load_models(window, cx);
         cx.notify();
     }
 
-    fn save_settings(&mut self, provider: &'static str, local: bool, cx: &mut Context<Self>) {
-        let filled = |input: &Entity<InputState>| {
-            let value = input.read(cx).value().trim().to_string();
-            (!value.is_empty()).then_some(value)
-        };
-        let (url, model) = (filled(&self.url_input), filled(&self.model_input));
+    fn save_url(&mut self, provider: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+        let url = self.url_input.read(cx).value().trim().to_string();
+        let url = Some(url).filter(|url| !url.is_empty());
         self.run(
             provider.into(),
             move |translator| {
                 let saved = translator.update(|config| {
-                    let entry = config.providers.entry(provider.into()).or_default();
-                    entry.model = model;
-                    if local {
-                        let usable = url.is_some() || provider != "custom";
-                        // The usual address is not stored, so a later version can change it.
-                        let usual = provider::preset(provider).map(|preset| preset.base_url);
-                        entry.base_url = url.filter(|url| Some(url.as_str()) != usual);
-                        if usable {
-                            config.enable(provider);
-                        }
+                    let usable = url.is_some() || provider != "custom";
+                    // The usual address is not stored, so a later version can change it.
+                    let usual = provider::preset(provider).map(|preset| preset.base_url);
+                    config
+                        .providers
+                        .entry(provider.into())
+                        .or_default()
+                        .base_url = url.filter(|url| Some(url.as_str()) != usual);
+                    if usable {
+                        config.enable(provider);
                     }
                 });
                 saved
                     .map(|()| "saved".into())
                     .map_err(|error| error.to_string())
             },
+            window,
             cx,
         );
     }
@@ -231,8 +396,8 @@ impl ProvidersView {
                     Button::new(("import", index))
                         .label("Import")
                         .small()
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.add_key(provider, secret.clone(), cx);
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.add_key(provider, secret.clone(), window, cx);
                         })),
                 ),
             );
@@ -244,7 +409,7 @@ impl ProvidersView {
                     Button::new(("server", index))
                         .label("Use as Custom")
                         .small()
-                        .on_click(cx.listener(move |this, _, _, cx| {
+                        .on_click(cx.listener(move |this, _, window, cx| {
                             let url = url.clone();
                             this.run(
                                 "custom".into(),
@@ -259,6 +424,7 @@ impl ProvidersView {
                                         .map(|()| "added".into())
                                         .map_err(|error| error.to_string())
                                 },
+                                window,
                                 cx,
                             );
                         })),
@@ -300,7 +466,7 @@ impl ProvidersView {
                         Button::new(SharedString::from(format!("test-{slot}")))
                             .label("Test")
                             .xsmall()
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                            .on_click(cx.listener(move |this, _, window, cx| {
                                 let id = test_id.clone();
                                 this.run(
                                     test_slot.clone(),
@@ -308,6 +474,7 @@ impl ProvidersView {
                                         Ok(()) => Ok("valid (200)".into()),
                                         Err(failure) => Err(failure.to_string()),
                                     },
+                                    window,
                                     cx,
                                 );
                             })),
@@ -318,7 +485,7 @@ impl ProvidersView {
                             .ghost()
                             .xsmall()
                             .tooltip("Remove this key")
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                            .on_click(cx.listener(move |this, _, window, cx| {
                                 let id = remove_id.clone();
                                 this.run(
                                     provider.into(),
@@ -326,6 +493,7 @@ impl ProvidersView {
                                         Ok(()) => Ok("removed".into()),
                                         Err(error) => Err(error.to_string()),
                                     },
+                                    window,
                                     cx,
                                 );
                             })),
@@ -335,14 +503,24 @@ impl ProvidersView {
     }
 
     fn form(&self, view: &ProviderView, cx: &mut Context<Self>) -> Div {
-        let (provider, local) = (view.id, view.local);
+        let provider = view.id;
         div()
             .flex()
             .flex_col()
             .gap_2()
             .pl(px(30.0))
-            .when(local, |form| {
-                form.child(Input::new(&self.url_input).small())
+            .when(view.local, |form| {
+                form.child(
+                    div()
+                        .flex()
+                        .gap_2()
+                        .child(div().flex_1().child(Input::new(&self.url_input).small()))
+                        .child(Button::new("save-url").label("Save").small().on_click(
+                            cx.listener(move |this, _, window, cx| {
+                                this.save_url(provider, window, cx);
+                            }),
+                        )),
+                )
             })
             .child(
                 div()
@@ -357,7 +535,7 @@ impl ProvidersView {
                         Button::new("test-new")
                             .label("Test")
                             .small()
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                            .on_click(cx.listener(move |this, _, window, cx| {
                                 let secret = this.key_input.read(cx).value().to_string();
                                 this.run(
                                     provider.into(),
@@ -368,6 +546,7 @@ impl ProvidersView {
                                             Err(failure) => Err(failure.to_string()),
                                         }
                                     },
+                                    window,
                                     cx,
                                 );
                             })),
@@ -381,26 +560,55 @@ impl ProvidersView {
                                 let secret = this.key_input.read(cx).value().to_string();
                                 this.key_input
                                     .update(cx, |input, cx| input.set_value("", window, cx));
-                                this.add_key(provider, secret, cx);
+                                this.add_key(provider, secret, window, cx);
                             })),
                     ),
             )
-            .when(provider != "deepl", |form| {
-                form.child(
-                    div()
-                        .flex()
-                        .gap_2()
-                        .child(div().flex_1().child(Input::new(&self.model_input).small()))
-                        .child(
-                            Button::new("save")
-                                .label("Save")
-                                .small()
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.save_settings(provider, local, cx);
-                                })),
-                        ),
+            .children(self.models(provider, cx))
+    }
+
+    fn models(&self, provider: &'static str, cx: &mut Context<Self>) -> Option<Div> {
+        let dim = cx.theme().muted_foreground;
+        let row = div().flex().items_center().gap_2().child(
+            div()
+                .w(px(48.0))
+                .flex_none()
+                .text_sm()
+                .text_color(dim)
+                .child("Model"),
+        );
+        Some(match &self.models {
+            Models::None => return None,
+            Models::Loading => row.child(
+                div()
+                    .text_sm()
+                    .text_color(dim)
+                    .child("Loading the list from the provider"),
+            ),
+            Models::Ready { list, .. } => row.child(
+                div().flex_1().min_w_0().child(
+                    Select::new(list)
+                        .small()
+                        .search_placeholder("Search models"),
+                ),
+            ),
+            Models::Failed(reason) => div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .child(
+                    row.child(div().flex_1().child(Input::new(&self.model_input).small()))
+                        .child(Button::new("save-model").label("Save").small().on_click(
+                            cx.listener(move |this, _, window, cx| {
+                                let name = this.model_input.read(cx).value().to_string();
+                                this.save_model(provider, name, window, cx);
+                            }),
+                        )),
                 )
-            })
+                .child(div().text_xs().text_color(cx.theme().danger).child(format!(
+                    "The list could not be loaded: {reason}. Type the name of a model."
+                ))),
+        })
     }
 
     fn provider(&self, view: &ProviderView, cx: &mut Context<Self>) -> Div {
@@ -478,7 +686,7 @@ impl ProvidersView {
                             Button::new(SharedString::from(format!("form-{provider}")))
                                 .label(if self.open == Some(provider) {
                                     "Close"
-                                } else if view.local {
+                                } else if view.local || !view.keys.is_empty() {
                                     "Set up"
                                 } else {
                                     "Add key"
@@ -494,8 +702,8 @@ impl ProvidersView {
                             Button::new(SharedString::from(format!("first-{provider}")))
                                 .label("Use first")
                                 .small()
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.change_chain(provider, true, cx);
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.change_chain(provider, true, window, cx);
                                 })),
                         )
                     })
@@ -504,8 +712,8 @@ impl ProvidersView {
                         row.child(
                             Switch::new(SharedString::from(format!("power-{provider}")))
                                 .checked(is_on)
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.change_chain(provider, false, cx);
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.change_chain(provider, false, window, cx);
                                 })),
                         )
                     }),
@@ -517,7 +725,13 @@ impl ProvidersView {
     }
 
     /// Moves a provider to the front, or turns it on or off.
-    fn change_chain(&mut self, provider: &'static str, first: bool, cx: &mut Context<Self>) {
+    fn change_chain(
+        &mut self,
+        provider: &'static str,
+        first: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let on = self
             .list
             .iter()
@@ -534,6 +748,7 @@ impl ProvidersView {
                     .map(|()| String::new())
                     .map_err(|error| error.to_string())
             },
+            window,
             cx,
         );
     }

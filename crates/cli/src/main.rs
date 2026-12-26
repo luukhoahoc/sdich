@@ -56,6 +56,8 @@ enum Cmd {
         #[command(subcommand)]
         command: Option<Providers>,
     },
+    /// Open the settings.
+    Settings,
     /// Show the palette taken from the Omarchy theme.
     Theme,
     /// Connect sdich to the desktop.
@@ -151,6 +153,7 @@ fn run(command: Cmd) -> Result<Output> {
         Cmd::Providers {
             command: Some(command),
         } => providers(command),
+        Cmd::Settings => ask(Request::Settings),
         Cmd::Theme => {
             let (palette, source) = theme::load(&paths::theme_dirs());
             let from = match &source {
