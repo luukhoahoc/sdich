@@ -15,7 +15,7 @@ The builder ran these checks on 2026-12-26. The hashes of the tested binaries ar
 | AC-8 | PASS | `evidence/e2e.txt` replace.sh |
 | AC-9 | PASS | `evidence/e2e.txt` replace.sh, with kitty only |
 | AC-10 | PASS | `evidence/e2e.txt` input.sh, buttons.sh |
-| AC-11 | NOT RUN | A person has to type it: `wtype` bypasses fcitx, also in a GTK window |
+| AC-11 | PASS | `evidence/telex.png`: the author typed it with fcitx Telex on 2026-12-26 |
 | AC-12 | PASS | `evidence/checks.txt` ocr_reads_the_english_fixture |
 | AC-13 | PARTLY | `evidence/e2e.txt` region.sh: a stub answers for the drag, the rest is real |
 | AC-14 | PASS | `evidence/checks.txt` ocr_missing_pack |
@@ -36,7 +36,7 @@ The builder ran these checks on 2026-12-26. The hashes of the tested binaries ar
 
 ## Not checked
 
-- AC-11, and the parts of AC-13 and AC-16 that need a person.
+- The parts of AC-13 and AC-16 that need a person.
 - `sdich-daemon` was built again after the logo change. Unit tests, fmt and clippy passed on that
   source; the end-to-end tests were not run again, so its hash differs from `evidence/e2e.txt`.
 - No request was sent with a real key of the author. Only keyless Google was used for real.

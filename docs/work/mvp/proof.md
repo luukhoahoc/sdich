@@ -13,11 +13,12 @@ risk in the plan, runs too.
 | Whole popup on screen, five pointer positions (AC-3, as read in the plan) | passed |
 | Command to mapped popup, 20 runs (AC-4, limit 300 ms) | passed, median 27 ms, slowest 237 ms |
 | Paste, refusal after a focus change, refusal in a terminal (AC-7, AC-8, AC-9) | passed |
-| Vietnamese typed through fcitx Telex (AC-11) | not run: `wtype` bypasses fcitx, also in a GTK window. A person has to type it |
+| Vietnamese typed through fcitx Telex (AC-11) | passed, typed by the author |
 
 ## Evidence
 
 - `evidence/e2e.txt`: output of every end-to-end test and the hashes of the tested binaries
+- `evidence/telex.png`: Vietnamese typed in the input window
 - `evidence/idle.txt`: memory and CPU while idle
 
 ## Learned
