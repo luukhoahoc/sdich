@@ -1,0 +1,1 @@
+Small tools outlast large ones. A program that does one job well is easy to test, easy to replace and easy to trust. When it breaks, you know where to look. When it works, you forget that it is there.

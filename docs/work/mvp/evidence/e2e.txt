@@ -1,0 +1,77 @@
+2026-12-26T12:43:16+07:00
+$ tests/e2e/selection.sh
+ok: AC-1 the popup shows the translation
+ok: AC-2 the active window stayed 0x55aa61901e60
+ok: AC-5 the same hotkey closes the popup
+ok: AC-5 a new translation takes the place of the old popup
+exit 0
+$ tests/e2e/placement.sh
+ok: AC-3 pointer 700 400: [2628,412,420,110]
+ok: AC-3 pointer 1910 400: [3402,412,420,110]
+ok: AC-3 pointer 700 1070: [2628,948,420,110]
+ok: AC-3 pointer 1910 1070: [3402,948,420,110]
+ok: AC-3 pointer 10 40: [1938,52,420,110]
+exit 0
+$ tests/e2e/latency.sh
+AC-4 median 27 ms, fastest 26, slowest 237
+daemon memory: Rss: 163 MB  Pss: 151 MB  
+exit 0
+$ tests/e2e/replace.sh
+ok: AC-7 exactly the selection was replaced, no Enter, clipboard kept
+ok: AC-8 nothing was pasted after the focus moved
+ok: AC-9 a terminal gets the popup and no paste
+exit 0
+$ tests/e2e/input.sh
+ok: AC-10 typed text was translated
+exit 0
+$ tests/e2e/buttons.sh
+ok: AC-5 the popup's Copy button works and the focus stays
+ok: AC-5 the close button closes the popup
+ok: AC-10 the window's Copy button works
+exit 0
+$ tests/e2e/theme.sh
+ok: AC-23 the open window changed colours after 805 ms
+exit 0
+$ tests/e2e/region.sh
+ok: AC-13 the region was read and translated
+ok: the picture was deleted
+exit 0
+$ tests/e2e/secrets.sh
+ok: AC-20 the key was only in the keyring, and is deleted again
+ok: AC-22 the log has 1 line(s) and no text
+exit 0
+$ tests/e2e/lifecycle.sh
+ok: without a selection the popup says so
+ok: nine quick presses leave one popup
+ok: a late answer does not reopen a closed popup
+ok: a changed selection is not overwritten
+ok: an image in the clipboard survives a replacement
+ok: a long text stays on the screen
+ok: one window, and it opens again after closing
+ok: the daemon survives restarts, a crash and a double start
+ok: a dead provider is named: No provider answered. Custom: unreachable (connection failed)
+exit 0
+$ tests/e2e/providers.py
+ok: 20000 characters
+ok: emoji and lines
+ok: html: 'sdich: No provider answered. Custom: unexpected answer'
+ok: empty: 'sdich: No provider answered. Custom: unexpected answer'
+ok: 500: 'sdich: No provider answered. Custom: unreachable (server error)'
+ok: hang: 'sdich: No provider answered. Custom: unreachable (timeout)'
+ok: gave up after 30 s
+ok: empty key: 'sdich: a key is one word without spaces'
+ok: key with a space: 'sdich: a key is one word without spaces'
+ok: unknown provider: 'sdich: unknown provider'
+ok: add a key: 'Stored …AAAA for custom'
+ok: add a key: 'Stored …BBBB for custom'
+ok: the same key again: 'sdich: this key is already in the pool'
+ok: 429 on the first key, the second answered
+ok: 401 on the first key, the second answered
+ok: test shows the bad key: 'k1 …AAAA: invalid key (401)\nk2 …BBBB: valid (200)'
+ok: a provider that echoes the key: 'sdich: No provider answered. Custom: key …AAAA request refused (400)'
+ok: no full key in output, config or log
+ok: broken config: 'sdich: /home/luukhoahoc/.hermes/cache/scratch/tmp_hyvmy9p/config/config.toml is not valid:'
+ok: the broken config was not changed
+exit 0
+eb332994541b9241760ef8f61eb5d9bdee321715cff3531b2817be6a61da9a1f  target/release/sdich
+2402e5562c1cad1786f5757da95eaabcaa35e41d1fe56b30a0edee74629307d7  target/release/sdich-daemon

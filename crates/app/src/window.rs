@@ -1,0 +1,324 @@
+//! The normal window: text to type or paste on the left, its translation on the right, and the
+//! providers on a second tab.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
+use gpui_kit::component::skeleton::Skeleton;
+use gpui_kit::component::tab::TabBar;
+use gpui_kit::component::{ActiveTheme as _, Disableable as _};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+use sdich_core::translator::Translator;
+use serde_json::{Value, json};
+
+use crate::daemon;
+use crate::popup::Phase;
+use crate::providers::ProvidersView;
+use crate::style;
+
+/// How long typing must stop before the text is sent.
+const TYPING_PAUSE: Duration = Duration::from_millis(450);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Tab {
+    Translate,
+    Providers,
+}
+
+pub struct MainWindow {
+    translator: Arc<Translator>,
+    pub tab: Tab,
+    source: Entity<TextareaState>,
+    providers: Entity<ProvidersView>,
+    /// A direction chosen with the swap button. `None` is automatic.
+    to: Option<String>,
+    result: Option<Phase>,
+    generation: u64,
+    copied: bool,
+    _typing: Subscription,
+}
+
+pub fn options(cx: &App) -> WindowOptions {
+    WindowOptions {
+        window_bounds: Some(WindowBounds::centered(None, size(px(820.0), px(520.0)), cx)),
+        window_min_size: Some(size(px(560.0), px(360.0))),
+        app_id: Some("sdich".into()),
+        titlebar: Some(TitlebarOptions {
+            title: Some("sdich".into()),
+            ..TitlebarOptions::default()
+        }),
+        // Hyprland draws the frame.
+        window_decorations: Some(WindowDecorations::Server),
+        ..WindowOptions::default()
+    }
+}
+
+impl MainWindow {
+    pub fn new(
+        translator: Arc<Translator>,
+        tab: Tab,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let source =
+            cx.new(|cx| TextareaState::new(window, cx).placeholder("Type or paste text here"));
+        let typing = cx.subscribe_in(&source, window, |this, _, event: &InputEvent, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                this.translate(TYPING_PAUSE, cx);
+            }
+        });
+        let providers = cx.new(|cx| ProvidersView::new(translator.clone(), window, cx));
+        let mut this = Self {
+            translator,
+            tab,
+            source,
+            providers,
+            to: None,
+            result: None,
+            generation: 0,
+            copied: false,
+            _typing: typing,
+        };
+        this.show(tab, window, cx);
+        this
+    }
+
+    pub fn show(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
+        self.tab = tab;
+        match tab {
+            Tab::Translate => self
+                .source
+                .update(cx, |source, cx| source.focus(window, cx)),
+            Tab::Providers => self.providers.update(cx, |view, cx| view.detect(cx)),
+        }
+        cx.notify();
+    }
+
+    pub fn set_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.source
+            .update(cx, |source, cx| source.set_value(text, window, cx));
+        self.translate(Duration::ZERO, cx);
+    }
+
+    pub fn status(&self, cx: &App) -> Value {
+        let (phase, text) = match &self.result {
+            None => ("empty", ""),
+            Some(Phase::Loading) => ("loading", ""),
+            Some(Phase::Done(done)) => ("done", done.text.as_str()),
+            Some(Phase::Failed(reason)) => ("failed", reason.as_str()),
+        };
+        json!({
+            "tab": if self.tab == Tab::Translate { "translate" } else { "providers" },
+            "source": self.source.read(cx).value().as_ref(),
+            "phase": phase,
+            "text": text,
+        })
+    }
+
+    fn translate(&mut self, pause: Duration, cx: &mut Context<Self>) {
+        self.generation += 1;
+        self.copied = false;
+        let generation = self.generation;
+        let text = self.source.read(cx).value().to_string();
+        if text.trim().is_empty() {
+            self.result = None;
+            self.to = None;
+            cx.notify();
+            return;
+        }
+        let translator = self.translator.clone();
+        let to = self.to.clone();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(pause).await;
+            let current = this.update(cx, |this, cx| {
+                let current = this.generation == generation;
+                if current {
+                    this.result = Some(Phase::Loading);
+                    cx.notify();
+                }
+                current
+            });
+            if !current.unwrap_or(false) {
+                return;
+            }
+            let result = cx
+                .background_spawn(async move { translator.translate(&text, to.as_deref()) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if this.generation == generation {
+                    this.result = Some(match result {
+                        Ok(done) => Phase::Done(done),
+                        Err(error) => Phase::Failed(error.to_string()),
+                    });
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// Puts the translation on the left and translates it back.
+    fn swap(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(Phase::Done(done)) = &self.result {
+            let text = done.text.clone();
+            self.to = done.source.map(String::from);
+            self.set_text(text, window, cx);
+        }
+    }
+
+    fn header(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .px_4()
+            .py_2()
+            .border_b_1()
+            .border_color(cx.theme().border)
+            .child(style::mark(26.0))
+            .child(div().font_weight(FontWeight::SEMIBOLD).child("sdich"))
+            .child(div().flex_1())
+            .child(
+                TabBar::new("tabs")
+                    .segmented()
+                    .children(["Translate", "Providers"])
+                    .selected_index(self.tab as usize)
+                    .on_click(cx.listener(|this, index: &usize, window, cx| {
+                        let tab = if *index == 0 {
+                            Tab::Translate
+                        } else {
+                            Tab::Providers
+                        };
+                        this.show(tab, window, cx);
+                    })),
+            )
+    }
+
+    fn translate_tab(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let result = div()
+            .id("result")
+            .size_full()
+            .px_3()
+            // Puts the first line level with the first line of the text field.
+            .py(px(6.0))
+            .text_sm()
+            .overflow_y_scroll()
+            .rounded(theme.radius)
+            .bg(theme.muted)
+            .border_1()
+            .border_color(theme.border);
+        let result = match &self.result {
+            None => result
+                .text_color(theme.muted_foreground)
+                .child("The translation appears here"),
+            Some(Phase::Loading) => result
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(Skeleton::new().h_4().w(relative(0.9)))
+                .child(Skeleton::new().h_4().w(relative(0.6))),
+            Some(Phase::Done(done)) => result.child(SharedString::from(done.text.clone())),
+            Some(Phase::Failed(reason)) => result
+                .text_color(theme.danger)
+                .child(SharedString::from(reason.clone())),
+        };
+        let done = match &self.result {
+            Some(Phase::Done(done)) => Some(done),
+            _ => None,
+        };
+        let label = done.map(|done| {
+            let from = done.source.unwrap_or("auto").to_uppercase();
+            let to = done.target.to_uppercase();
+            let key = done
+                .key
+                .as_ref()
+                .map_or(String::new(), |tail| format!(" · …{tail}"));
+            format!("{from} → {to} · {}{key}", done.provider_name)
+        });
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .p_4()
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .gap_3()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .child(Textarea::new(&self.source).h(relative(1.0))),
+                    )
+                    .child(div().flex_1().min_w_0().h_full().child(result)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_sm()
+                            .text_color(theme.muted_foreground)
+                            .children(label),
+                    )
+                    .child(
+                        Button::new("swap")
+                            .label("Swap")
+                            .tooltip("Translate the result back")
+                            .disabled(done.is_none())
+                            .on_click(cx.listener(|this, _, window, cx| this.swap(window, cx))),
+                    )
+                    .child(
+                        Button::new("copy")
+                            .primary()
+                            .label(if self.copied {
+                                "Copied"
+                            } else {
+                                "Copy translation"
+                            })
+                            .disabled(done.is_none())
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if let Some(Phase::Done(done)) = &this.result {
+                                    daemon::copy(done.text.clone(), cx);
+                                    this.copied = true;
+                                    cx.notify();
+                                }
+                            })),
+                    ),
+            )
+    }
+}
+
+impl Render for MainWindow {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(cx.theme().background)
+            .text_color(cx.theme().foreground)
+            .child(self.header(cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .when(self.tab == Tab::Translate, |body| {
+                        body.child(self.translate_tab(cx))
+                    })
+                    .when(self.tab == Tab::Providers, |body| {
+                        body.child(self.providers.clone())
+                    }),
+            )
+    }
+}

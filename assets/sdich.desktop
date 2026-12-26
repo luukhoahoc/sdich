@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=sdich
+Comment=Translate selected text anywhere on the desktop
+Exec=sdich input
+Icon=sdich
+Categories=Utility;
+StartupWMClass=sdich

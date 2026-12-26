@@ -1,0 +1,43 @@
+2026-12-26T12:43:14+07:00
+$ cargo fmt --check
+exit 0
+$ cargo clippy --all-targets --locked -- -D warnings
+exit 0
+$ cargo test --locked
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test setup::tests::setup_creates_one_file_and_changes_none ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test keystore::tests::keyring_absent_keeps_keys_for_the_session_only ... ok
+test ocr::tests::ocr_missing_pack_names_the_pack_and_the_package ... ok
+test pool::tests::pool_rests_a_key_for_retry_after_or_sixty_seconds ... ok
+test ocr::tests::ocr_reflow_keeps_paragraphs_and_joins_sentences ... ok
+test provider::tests::long_text_is_split_without_losing_a_character ... ok
+test provider::tests::openrouter_never_picks_a_paid_model ... ok
+test lang::tests::direction_works_with_english_as_target ... ok
+test config::tests::a_broken_config_is_an_error_not_a_reset ... ok
+test provider::tests::presets_have_the_agreed_key_pages ... ok
+test provider::tests::reasoning_is_removed_and_retry_after_reads_both_forms ... ok
+test theme::tests::theme_fallback_covers_missing_directory_and_missing_keys ... ok
+test lang::tests::direction_flips_only_for_the_target_language ... ok
+test config::tests::config_round_trip_and_unknown_file_is_default ... ok
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test detect_reads_env_files_and_tool_configs_without_showing_a_key ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test ocr_reads_the_english_fixture ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+test keyless_translates_on_a_first_run ... ok
+test deepl_uses_its_own_header_and_language_codes ... ok
+test a_model_is_picked_and_no_text_or_key_reaches_a_file ... ok
+test pool_moves_to_the_next_key_and_rests_the_limited_one ... ok
+test chain_goes_to_the_next_provider_and_lists_every_reason ... ok
+test key_test_tells_the_outcomes_apart ... ok
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+test placement::tests::away_from_the_edges_the_top_left_corner_is_at_the_pointer ... ok
+test replace::tests::outer_space_survives_a_replacement ... ok
+test hyprland::tests::monitor_size_is_in_logical_pixels ... ok
+test replace::tests::terminals_are_known_by_class_or_tag ... ok
+test placement::tests::the_nearest_corner_stays_close_and_the_popup_stays_on_screen ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+exit 0

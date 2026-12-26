@@ -1,0 +1,11 @@
+fresh, no window: Rss: 32 MB  Pss: 29 MB  Shared_Clean: 3 MB  Private_Dirty: 4 MB  
+idle cpu ticks in 8 s: 0
+after popup closed: Rss: 166 MB  Pss: 153 MB  Shared_Clean: 14 MB  Private_Dirty: 34 MB  
+idle cpu ticks after popup in 8 s: 0
+cpu ticks with window open in 8 s: 0
+window open: Rss: 171 MB  Pss: 158 MB  Shared_Clean: 14 MB  Private_Dirty: 38 MB  
+      2 /dev/dri/renderD128
+      4 /dev/dri/renderD129
+      9 /dev/nvidia0
+      5 /dev/nvidiactl
+      1 /dev/nvidia-modeset

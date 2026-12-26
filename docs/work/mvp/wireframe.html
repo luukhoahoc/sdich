@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sdich MVP wireframe</title>
+<style>
+  :root {
+    --accent:#89b4fa; --selection:#45475a; --muted:#585b70;
+    --bg:#1e1e2e; --bg-dark:#161622; --bg-light:#313244;
+    --fg:#cdd6f4; --fg-dim:#6c7086;
+    --red:#f38ba8; --yellow:#f9e2af; --green:#a6e3a1;
+    --mai:#f5c518; --mai-core:#c2410c;
+    --r:10px;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { height:100%; }
+  body {
+    font:14px/1.45 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    background:var(--bg-dark); color:var(--fg);
+    transition:background .25s, color .25s;
+  }
+  button, input, select, textarea { font:inherit; color:inherit; }
+  button { cursor:pointer; }
+  .app { display:grid; grid-template-columns:200px 1fr; min-height:100%; }
+  nav { background:var(--bg); border-right:1px solid var(--bg-light); padding:16px 10px; display:flex; flex-direction:column; gap:4px; }
+  .brand { display:flex; align-items:center; gap:10px; padding:4px 8px 14px; }
+  .brand b { font-size:15px; letter-spacing:.2px; }
+  .brand small { display:block; color:var(--fg-dim); font-size:11px; }
+  nav button { text-align:left; background:none; border:0; padding:8px 10px; border-radius:8px; color:var(--fg); display:flex; justify-content:space-between; gap:8px; }
+  nav button:hover { background:var(--bg-light); }
+  nav button[aria-current="true"] { background:var(--selection); }
+  nav kbd { color:var(--fg-dim); font:11px ui-monospace, monospace; }
+  nav .theme { margin-top:auto; padding:10px 8px 0; border-top:1px solid var(--bg-light); }
+  nav .theme label { display:block; font-size:11px; color:var(--fg-dim); margin-bottom:6px; }
+  select { width:100%; background:var(--bg-light); border:1px solid var(--muted); border-radius:8px; padding:6px 8px; }
+  main { padding:20px 24px 40px; min-width:0; }
+  h1 { font-size:17px; font-weight:600; }
+  .lead { color:var(--fg-dim); margin:4px 0 16px; max-width:70ch; }
+  .steps { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px; }
+  .steps button { background:var(--bg); border:1px solid var(--bg-light); border-radius:999px; padding:5px 12px; }
+  .steps button[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }
+  .desk { position:relative; background:var(--bg-dark); border:1px dashed var(--muted); border-radius:12px; padding:18px; min-height:380px; overflow:hidden; }
+  .win { background:var(--bg); border:1px solid var(--bg-light); border-radius:var(--r); overflow:hidden; }
+  .win > header { display:flex; align-items:center; gap:8px; padding:8px 12px; border-bottom:1px solid var(--bg-light); color:var(--fg-dim); font-size:12px; }
+  .win > header .focus { margin-left:auto; color:var(--green); }
+  .win .body { padding:14px 16px; }
+  .sel { background:var(--accent); color:var(--bg-dark); border-radius:3px; padding:0 2px; }
+  .cursor { position:absolute; width:0; height:0; border-left:9px solid var(--fg); border-bottom:9px solid transparent; transform:rotate(8deg); }
+  .popup { position:absolute; width:min(340px, calc(100% - 36px)); background:var(--bg); border:1px solid var(--accent); border-radius:var(--r); box-shadow:0 12px 32px rgba(0,0,0,.35); }
+  .popup header { display:flex; align-items:center; gap:8px; padding:8px 10px; border-bottom:1px solid var(--bg-light); font-size:12px; color:var(--fg-dim); }
+  .popup header .x { margin-left:auto; background:none; border:0; color:var(--fg-dim); font-size:16px; line-height:1; }
+  .popup .txt { padding:12px; font-size:15px; }
+  .popup footer { display:flex; gap:6px; padding:8px 10px; border-top:1px solid var(--bg-light); }
+  .btn { background:var(--bg-light); border:1px solid var(--muted); border-radius:8px; padding:5px 10px; font-size:12.5px; }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:var(--bg-dark); font-weight:600; }
+  .btn:disabled { opacity:.45; cursor:not-allowed; }
+  .chip { display:inline-flex; align-items:center; gap:5px; border-radius:999px; padding:1px 8px; font-size:11.5px; border:1px solid var(--muted); }
+  .chip.ok { border-color:var(--green); color:var(--green); }
+  .chip.warn { border-color:var(--yellow); color:var(--yellow); }
+  .chip.bad { border-color:var(--red); color:var(--red); }
+  .note { margin-top:12px; color:var(--fg-dim); font-size:12.5px; }
+  .note b { color:var(--fg); font-weight:600; }
+  .skeleton { height:12px; border-radius:6px; background:var(--bg-light); margin:6px 0; animation:pulse 1.1s infinite; }
+  @keyframes pulse { 50% { opacity:.45; } }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  textarea { width:100%; min-height:120px; resize:vertical; background:var(--bg-dark); border:1px solid var(--bg-light); border-radius:8px; padding:10px; }
+  .out { min-height:120px; background:var(--bg-dark); border:1px solid var(--bg-light); border-radius:8px; padding:10px; }
+  .row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .banner { border:1px solid var(--accent); border-radius:var(--r); padding:12px; margin-bottom:12px; background:var(--bg); }
+  .banner h3, .prov h3 { font-size:13.5px; font-weight:600; }
+  .found { display:grid; grid-template-columns:1fr auto; gap:6px 12px; margin-top:8px; align-items:center; }
+  .found code, .keys code { font:12px ui-monospace, monospace; color:var(--fg-dim); }
+  .provs { display:grid; grid-template-columns:190px 1fr; gap:12px; }
+  .plist { display:flex; flex-direction:column; gap:4px; }
+  .plist button { text-align:left; background:var(--bg); border:1px solid var(--bg-light); border-radius:8px; padding:8px 10px; display:flex; justify-content:space-between; align-items:center; }
+  .plist button[aria-current="true"] { border-color:var(--accent); }
+  .prov { background:var(--bg); border:1px solid var(--bg-light); border-radius:var(--r); padding:14px; }
+  .keys { display:grid; gap:6px; margin:10px 0; }
+  .keys > div { display:grid; grid-template-columns:1fr auto auto; gap:8px; align-items:center; background:var(--bg-dark); border-radius:8px; padding:6px 10px; }
+  input[type=text] { flex:1; min-width:140px; background:var(--bg-dark); border:1px solid var(--bg-light); border-radius:8px; padding:6px 10px; }
+  .region { position:absolute; border:2px solid var(--accent); background:color-mix(in srgb, var(--accent) 14%, transparent); border-radius:4px; }
+  .term { font:12.5px/1.5 ui-monospace, monospace; }
+  [hidden] { display:none !important; }
+  @media (max-width:760px) {
+    .app { grid-template-columns:1fr; }
+    nav { flex-direction:row; flex-wrap:wrap; border-right:0; border-bottom:1px solid var(--bg-light); }
+    nav .theme { margin:0; border:0; padding:0; flex:1 1 160px; }
+    .brand { width:100%; padding-bottom:6px; }
+    .grid2, .provs { grid-template-columns:1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <nav>
+    <div class="brand">
+      <!-- Mark: five-petal apricot blossom on a branch bent into an S -->
+      <svg width="36" height="36" viewBox="0 0 48 48" aria-label="sdich mark">
+        <path d="M34 8c-9-3-18 1-18 8 0 9 16 6 16 15 0 7-9 11-18 8" fill="none" stroke="var(--fg-dim)" stroke-width="3" stroke-linecap="round"/>
+        <g transform="translate(31 15)">
+          <g fill="var(--mai)">
+            <circle r="4.6" cy="-6.2"/>
+            <circle r="4.6" cy="-6.2" transform="rotate(72)"/>
+            <circle r="4.6" cy="-6.2" transform="rotate(144)"/>
+            <circle r="4.6" cy="-6.2" transform="rotate(216)"/>
+            <circle r="4.6" cy="-6.2" transform="rotate(288)"/>
+          </g>
+          <circle r="2.6" fill="var(--mai-core)"/>
+        </g>
+      </svg>
+      <div><b>sdich</b><small>MVP wireframe</small></div>
+    </div>
+    <button data-screen="selection" aria-current="true">Translate selection <kbd>Super D</kbd></button>
+    <button data-screen="replace">Replace <kbd>Super Alt D</kbd></button>
+    <button data-screen="input">Input window <kbd>Super Y</kbd></button>
+    <button data-screen="ocr">Screen region <kbd>Super Alt T</kbd></button>
+    <button data-screen="providers">Providers</button>
+    <div class="theme">
+      <label for="theme">Omarchy theme (live)</label>
+      <select id="theme">
+        <option value="catppuccin">catppuccin</option>
+        <option value="tokyo-night">tokyo-night</option>
+        <option value="gruvbox">gruvbox</option>
+        <option value="catppuccin-latte">catppuccin-latte</option>
+        <option value="rose-pine">rose-pine</option>
+      </select>
+    </div>
+  </nav>
+
+  <main>
+    <!-- 1. Translate selection -->
+    <section data-view="selection">
+      <h1>Translate selection</h1>
+      <p class="lead">A Hyprland bind runs <code>sdich selection</code>. The popup is a layer-shell surface at the pointer. The browser keeps keyboard focus the whole time.</p>
+      <div class="steps" data-steps="selection">
+        <button data-step="idle" aria-pressed="true">1 Text selected</button>
+        <button data-step="loading">2 Hotkey pressed</button>
+        <button data-step="result">3 Result</button>
+        <button data-step="failover">4 Key rate-limited</button>
+        <button data-step="error">5 All providers failed</button>
+      </div>
+      <div class="desk">
+        <div class="win">
+          <header>google-chrome · Rust blog <span class="focus">● keyboard focus</span></header>
+          <div class="body">
+            <p>GPUI renders the whole window on the GPU. <span class="sel">An idle window draws nothing, and a change redraws only the affected region.</span> That is why scrolling stays smooth on large files.</p>
+          </div>
+        </div>
+        <div class="cursor" style="left:58%; top:112px"></div>
+        <div class="popup" id="pop-sel" style="left:calc(58% - 150px); top:128px" hidden>
+          <header><span>EN → VI</span><span class="chip" id="pop-prov">Google</span><button class="x" data-step-go="idle" aria-label="Close">×</button></header>
+          <div class="txt" id="pop-body"></div>
+          <footer>
+            <button class="btn" id="pop-copy">Copy</button>
+            <button class="btn" data-screen-go="replace">Replace</button>
+            <button class="btn" data-screen-go="input">Open in window</button>
+          </footer>
+        </div>
+      </div>
+      <p class="note" id="sel-note"></p>
+    </section>
+
+    <!-- 2. Replace -->
+    <section data-view="replace" hidden>
+      <h1>Replace selection</h1>
+      <p class="lead"><code>sdich replace</code> pastes the translation over the selection. It checks the window again right before the paste and never sends Enter.</p>
+      <div class="steps" data-steps="replace">
+        <button data-step="before" aria-pressed="true">1 Selected in an editor</button>
+        <button data-step="after">2 Replaced</button>
+        <button data-step="moved">3 Focus moved while waiting</button>
+        <button data-step="terminal">4 In a terminal</button>
+      </div>
+      <div class="desk">
+        <div class="win" id="rep-editor">
+          <header>chat app · message box <span class="focus">● keyboard focus</span></header>
+          <div class="body"><p id="rep-text"></p></div>
+        </div>
+        <div class="win term" id="rep-term" style="margin-top:12px" hidden>
+          <header>kitty <span class="focus">● keyboard focus</span></header>
+          <div class="body">$ echo "<span class="sel">xin chào mọi người</span>"</div>
+        </div>
+        <div class="popup" id="pop-rep" style="right:18px; bottom:18px" hidden>
+          <header><span>VI → EN</span><span class="chip warn" id="rep-chip"></span></header>
+          <div class="txt" id="rep-pop-body"></div>
+          <footer><button class="btn">Copy</button></footer>
+        </div>
+      </div>
+      <p class="note" id="rep-note"></p>
+    </section>
+
+    <!-- 3. Input window -->
+    <section data-view="input" hidden>
+      <h1>Input window</h1>
+      <p class="lead"><code>sdich input</code> opens a normal window. Type or paste on the left; the translation appears after a short pause. Vietnamese goes through fcitx like in any other app.</p>
+      <div class="win">
+        <header>sdich
+          <span class="row" style="margin-left:auto">
+            <span class="chip">auto → EN</span>
+            <span class="chip" id="in-prov">Groq · key 1 of 2</span>
+          </span>
+        </header>
+        <div class="body">
+          <div class="grid2">
+            <textarea id="in-src" aria-label="Source text">Mình sẽ gửi bản cập nhật trước 5 giờ chiều nay.</textarea>
+            <div class="out" id="in-out" aria-live="polite"></div>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <button class="btn primary" id="in-copy">Copy translation</button>
+            <button class="btn" id="in-swap">Swap languages</button>
+            <span class="note" style="margin:0" id="in-note"></span>
+          </div>
+        </div>
+      </div>
+      <p class="note">Wireframe only: the right pane switches between two canned results. Direction is automatic: text already in the target language goes to the second language.</p>
+    </section>
+
+    <!-- 4. OCR -->
+    <section data-view="ocr" hidden>
+      <h1>Screen region</h1>
+      <p class="lead"><code>sdich ocr</code>: drag a region, the app reads the text in it and shows the same popup. For text that cannot be selected: images, videos, remote desktops.</p>
+      <div class="steps" data-steps="ocr">
+        <button data-step="pick" aria-pressed="true">1 Drag a region</button>
+        <button data-step="done">2 Result</button>
+        <button data-step="nopack">3 Language pack missing</button>
+      </div>
+      <div class="desk">
+        <div class="win">
+          <header>image viewer · screenshot.png</header>
+          <div class="body" style="min-height:150px">
+            <p style="font:600 20px/1.3 Georgia, serif; max-width:26ch">Small tools, done well, outlast large ones.</p>
+          </div>
+        </div>
+        <div class="region" id="ocr-region" style="left:26px; top:58px; width:330px; height:74px"></div>
+        <div class="popup" id="pop-ocr" style="left:120px; top:150px" hidden>
+          <header><span id="ocr-dir">EN → VI</span><span class="chip">OCR</span></header>
+          <div class="txt" id="ocr-body"></div>
+          <footer><button class="btn">Copy</button><button class="btn">Copy source</button></footer>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Providers -->
+    <section data-view="providers" hidden>
+      <h1>Providers</h1>
+      <p class="lead">Keys already on the machine are offered, never taken. Each provider holds a pool of keys; a rate-limited key rests while the next one works.</p>
+
+      <div class="banner" id="found">
+        <h3>Found 2 keys on this machine</h3>
+        <div class="found">
+          <div>Groq <code>…x9Qa</code> <code>~/.zshenv (GROQ_API_KEY)</code></div>
+          <button class="btn primary" data-import="Groq">Import</button>
+          <div>Gemini <code>…7fTz</code> <code>~/.config/environment.d/ai.conf (GOOGLE_API_KEY)</code></div>
+          <button class="btn primary" data-import="Gemini">Import</button>
+          <div>Local endpoint <code>http://127.0.0.1:20128/v1</code> <code>14 models</code></div>
+          <button class="btn primary" data-import="Local">Add as Custom</button>
+        </div>
+        <p class="note">Only the last 4 characters are shown. Nothing is stored until you press Import.</p>
+      </div>
+
+      <div class="provs">
+        <div class="plist" id="plist"></div>
+        <div class="prov">
+          <div class="row">
+            <h3 id="p-name"></h3>
+            <span class="chip" id="p-kind"></span>
+            <button class="btn" id="p-getkey" style="margin-left:auto">Get a key ↗</button>
+          </div>
+          <p class="note" id="p-url"></p>
+          <div class="keys" id="p-keys"></div>
+          <div class="row" id="p-add">
+            <input type="text" id="p-input" placeholder="Paste an API key" aria-label="API key">
+            <button class="btn" id="p-test">Test</button>
+            <button class="btn primary" id="p-save">Add to pool</button>
+          </div>
+          <p class="note" id="p-msg"></p>
+        </div>
+      </div>
+      <p class="note"><b>Chain:</b> Google (keyless) → Groq → OpenRouter. When every key of one provider is resting, the next provider answers.</p>
+    </section>
+  </main>
+</div>
+
+<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  // innerHTML below takes fixed strings from this file; the one typed value (a key's last 4 characters) goes through esc().
+  const esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+
+  // Palettes read from the Omarchy themes' colors.toml on 2026-12-26.
+  const themes = {
+    "catppuccin":       {accent:"#89b4fa",selection:"#45475a",muted:"#585b70",bg:"#1e1e2e",dark:"#161622",light:"#313244",fg:"#cdd6f4",dim:"#6c7086",red:"#f38ba8",yellow:"#f9e2af",green:"#a6e3a1"},
+    "tokyo-night":      {accent:"#7aa2f7",selection:"#292e42",muted:"#414868",bg:"#1a1b26",dark:"#13141c",light:"#24283b",fg:"#a9b1d6",dim:"#565f89",red:"#f7768e",yellow:"#e0af68",green:"#9ece6a"},
+    "gruvbox":          {accent:"#7daea3",selection:"#504945",muted:"#665c54",bg:"#282828",dark:"#1e1e1e",light:"#3c3836",fg:"#d4be98",dim:"#7c6f64",red:"#ea6962",yellow:"#d8a657",green:"#a9b665"},
+    "catppuccin-latte": {accent:"#1e66f5",selection:"#ccd0da",muted:"#acb0be",bg:"#eff1f5",dark:"#e3e4e8",light:"#dce0e8",fg:"#4c4f69",dim:"#9ca0b0",red:"#d20f39",yellow:"#df8e1d",green:"#40a02b"},
+    "rose-pine":        {accent:"#56949f",selection:"#dfdad9",muted:"#cecacd",bg:"#faf4ed",dark:"#ede7e1",light:"#f2e9e1",fg:"#575279",dim:"#9893a5",red:"#b4637a",yellow:"#ea9d34",green:"#286983"}
+  };
+  $("#theme").addEventListener("change", e => {
+    const t = themes[e.target.value], s = document.documentElement.style;
+    s.setProperty("--accent", t.accent); s.setProperty("--selection", t.selection); s.setProperty("--muted", t.muted);
+    s.setProperty("--bg", t.bg); s.setProperty("--bg-dark", t.dark); s.setProperty("--bg-light", t.light);
+    s.setProperty("--fg", t.fg); s.setProperty("--fg-dim", t.dim);
+    s.setProperty("--red", t.red); s.setProperty("--yellow", t.yellow); s.setProperty("--green", t.green);
+  });
+
+  // Screen switching
+  const show = name => {
+    $$("[data-view]").forEach(v => v.hidden = v.dataset.view !== name);
+    $$("nav [data-screen]").forEach(b => b.setAttribute("aria-current", b.dataset.screen === name));
+  };
+  $$("[data-screen]").forEach(b => b.addEventListener("click", () => show(b.dataset.screen)));
+  $$("[data-screen-go]").forEach(b => b.addEventListener("click", () => show(b.dataset.screenGo)));
+
+  const steps = (group, fn) => {
+    const box = $(`[data-steps="${group}"]`);
+    const go = step => {
+      $$("button", box).forEach(b => b.setAttribute("aria-pressed", b.dataset.step === step));
+      fn(step);
+    };
+    $$("button", box).forEach(b => b.addEventListener("click", () => go(b.dataset.step)));
+    go($("button", box).dataset.step);
+    return go;
+  };
+
+  // 1. Selection
+  const vi = "Một cửa sổ đang rảnh thì không vẽ gì, và mỗi thay đổi chỉ vẽ lại đúng vùng bị ảnh hưởng.";
+  const goSel = steps("selection", step => {
+    const pop = $("#pop-sel"), body = $("#pop-body"), prov = $("#pop-prov"), note = $("#sel-note");
+    pop.hidden = step === "idle";
+    prov.className = "chip"; prov.textContent = "Google";
+    if (step === "idle") note.innerHTML = "Nothing happens on selection alone. The app acts only on a hotkey.";
+    if (step === "loading") { body.innerHTML = '<div class="skeleton" style="width:92%"></div><div class="skeleton" style="width:70%"></div>'; note.innerHTML = "The popup appears first, the text follows. Target: surface on screen within <b>300 ms</b>."; }
+    if (step === "result") { body.textContent = vi; note.innerHTML = "Close with ×, with the same hotkey, or by starting another translation. The popup takes no keyboard input."; }
+    if (step === "failover") { body.textContent = vi; prov.className = "chip warn"; prov.textContent = "Groq · key 2 (key 1 resting 42 s)"; note.innerHTML = "Key 1 answered <b>429</b>. The request was repeated with key 2; the user sees one translation."; }
+    if (step === "error") { body.innerHTML = '<span class="chip bad">No provider answered</span><div class="note">Google: unreachable · Groq: 2 keys resting · OpenRouter: invalid key (401)</div>'; note.innerHTML = "The error names each provider and its reason."; }
+  });
+  $$("[data-step-go]").forEach(b => b.addEventListener("click", () => goSel(b.dataset.stepGo)));
+  $("#pop-copy").addEventListener("click", e => { e.target.textContent = "Copied"; setTimeout(() => e.target.textContent = "Copy", 1200); });
+
+  // 2. Replace
+  steps("replace", step => {
+    const txt = $("#rep-text"), pop = $("#pop-rep"), note = $("#rep-note");
+    const src = 'Hi team, <span class="sel">mình sẽ gửi bản cập nhật trước 5 giờ chiều nay</span>.';
+    const en = "I will send the update before 5 pm today";
+    $("#rep-editor").hidden = step === "terminal"; $("#rep-term").hidden = step !== "terminal";
+    pop.hidden = step === "before" || step === "after";
+    if (step === "before") { txt.innerHTML = src; note.innerHTML = "Selection in an editable field."; }
+    if (step === "after") { txt.innerHTML = `Hi team, ${en}.`; note.innerHTML = "Only the selected part changed. The clipboard holds what it held before. No Enter was sent."; }
+    if (step === "moved") { txt.innerHTML = src; $("#rep-chip").textContent = "not pasted: window changed"; $("#rep-pop-body").textContent = en; note.innerHTML = "The provider took 2 s and the user switched windows. <b>Nothing is pasted</b>; the translation is shown instead."; }
+    if (step === "terminal") { $("#rep-chip").textContent = "not pasted: terminal"; $("#rep-pop-body").textContent = "hello everyone"; note.innerHTML = "A paste into a shell can run commands, so terminals get the popup only."; }
+  });
+
+  // 3. Input
+  const outs = ["I will send the update before 5 pm today.", "Mình sẽ gửi bản cập nhật trước 5 giờ chiều nay."];
+  let flip = 0;
+  const renderIn = () => { $("#in-out").textContent = outs[flip]; };
+  renderIn();
+  $("#in-swap").addEventListener("click", () => { flip ^= 1; $("#in-src").value = outs[flip ^ 1]; renderIn(); });
+  $("#in-src").addEventListener("input", () => { $("#in-note").textContent = "translates after a pause in typing"; });
+  $("#in-copy").addEventListener("click", e => { e.target.textContent = "Copied"; setTimeout(() => e.target.textContent = "Copy translation", 1200); });
+
+  // 4. OCR
+  steps("ocr", step => {
+    const pop = $("#pop-ocr");
+    pop.hidden = step === "pick";
+    $("#ocr-region").hidden = false;
+    if (step === "done") { $("#ocr-dir").textContent = "EN → VI"; $("#ocr-body").innerHTML = 'Công cụ nhỏ mà làm tốt thì sống lâu hơn công cụ lớn.<div class="note">Source: Small tools, done well, outlast large ones.</div>'; }
+    if (step === "nopack") { $("#ocr-dir").textContent = "VI → EN"; $("#ocr-body").innerHTML = '<span class="chip bad">Vietnamese OCR data is not installed</span><div class="note">Install the package <code>tesseract-data-vie</code>, then try again.</div>'; }
+  });
+
+  // 5. Providers
+  const provs = [
+    {name:"Google", kind:"keyless", url:"", keys:[]},
+    {name:"Groq", kind:"OpenAI-compatible", url:"https://console.groq.com/keys", keys:[{tail:"k3Wd",state:"ok"},{tail:"Zp81",state:"rest",left:42}]},
+    {name:"OpenRouter", kind:"OpenAI-compatible", url:"https://openrouter.ai/settings/keys", keys:[{tail:"a0Ne",state:"bad"}]},
+    {name:"Gemini", kind:"OpenAI-compatible", url:"https://aistudio.google.com/apikey", keys:[]},
+    {name:"DeepL Free", kind:"API key", url:"https://www.deepl.com/your-account/keys", keys:[]},
+    {name:"Custom", kind:"OpenAI-compatible, your base URL", url:"", keys:[]}
+  ];
+  let cur = 1;
+  const badge = k => k.state === "ok" ? '<span class="chip ok">valid</span>' : k.state === "rest" ? `<span class="chip warn">resting ${k.left} s (429)</span>` : '<span class="chip bad">invalid (401)</span>';
+  const drawList = () => {
+    $("#plist").innerHTML = provs.map((p, i) => `<button data-i="${i}" aria-current="${i === cur}"><span>${p.name}</span><span class="chip">${p.kind === "keyless" ? "no key" : p.keys.length + " key" + (p.keys.length === 1 ? "" : "s")}</span></button>`).join("");
+    $$("#plist button").forEach(b => b.addEventListener("click", () => { cur = +b.dataset.i; draw(); }));
+  };
+  const draw = () => {
+    const p = provs[cur];
+    drawList();
+    $("#p-name").textContent = p.name; $("#p-kind").textContent = p.kind;
+    $("#p-getkey").hidden = !p.url; $("#p-add").hidden = p.kind === "keyless";
+    $("#p-url").textContent = p.url ? "Opens " + p.url + " in your browser." : p.kind === "keyless" ? "Works without a key. Unofficial endpoint: it can stop working, so keep one more provider in the chain." : "Enter a base URL, for example an Ollama or LM Studio server.";
+    $("#p-keys").innerHTML = p.keys.map((k, i) => `<div><code>…${esc(k.tail)}</code>${badge(k)}<button class="btn" data-rm="${i}">Remove</button></div>`).join("") || (p.kind === "keyless" ? "" : '<div style="grid-template-columns:1fr"><span class="note" style="margin:0">No keys yet.</span></div>');
+    $$("[data-rm]").forEach(b => b.addEventListener("click", () => { p.keys.splice(+b.dataset.rm, 1); draw(); }));
+    $("#p-msg").textContent = "";
+  };
+  $("#p-getkey").addEventListener("click", () => { $("#p-msg").textContent = "Would open " + provs[cur].url; });
+  $("#p-test").addEventListener("click", () => {
+    const v = $("#p-input").value.trim();
+    $("#p-msg").innerHTML = !v ? "Paste a key first." : v.length < 12 ? '<span class="chip bad">invalid key (401)</span>' : '<span class="chip ok">valid (200)</span> one request sent';
+  });
+  $("#p-save").addEventListener("click", () => {
+    const v = $("#p-input").value.trim();
+    if (v.length < 12) { $("#p-msg").textContent = "Paste a key first (any 12+ characters work in this wireframe)."; return; }
+    provs[cur].keys.push({tail: v.slice(-4), state: "ok"}); $("#p-input").value = ""; draw();
+    $("#p-msg").textContent = "Stored in the system keyring.";
+  });
+  $$("[data-import]").forEach(b => b.addEventListener("click", () => {
+    const target = b.dataset.import === "Local" ? "Custom" : b.dataset.import;
+    const p = provs.find(x => x.name === target);
+    p.keys.push({tail: b.dataset.import === "Groq" ? "x9Qa" : b.dataset.import === "Gemini" ? "7fTz" : "local", state: "ok"});
+    b.disabled = true; b.textContent = "Imported"; cur = provs.indexOf(p); draw();
+  }));
+  draw();
+})();
+</script>
+</body>
+</html>

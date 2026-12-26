@@ -1,0 +1,5 @@
+$ sdich translate --json "..."  (empty config, no key, real Google endpoint)
+{"text":"Những công cụ tốt sẽ tránh xa.","source":"en","target":"vi","provider":"google","provider_name":"Google","key":null,"skipped":[]}
+exit 0
+{"text":"See you Monday morning.","source":"vi","target":"en","provider":"google","provider_name":"Google","key":null,"skipped":[]}
+exit 0

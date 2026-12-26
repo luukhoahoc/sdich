@@ -1,0 +1,21 @@
+[package]
+name = "sdich-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "sdich-daemon"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+async-channel = "2"
+gpui-kit = "1.1.0"
+sdich-core.workspace = true
+sdich-platform.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
