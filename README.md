@@ -9,7 +9,7 @@ The name is S plus *dịch*, Vietnamese for "translate".
 
 | Key | Command | What it does |
 | --- | --- | --- |
-| Super D | `sdich selection` | Translates the selected text in a popup. Press again to close it. |
+| Super D | `sdich selection` | Translates the selected text in a popup. Press again or click outside to close it. |
 | Super Alt D | `sdich replace` | Replaces the selected text with its translation. |
 | Super Y | `sdich input` | Opens a window to type or paste text in. |
 | Super Alt T | `sdich ocr` | Reads the text in a screen region and translates it. |
@@ -83,7 +83,7 @@ asks, and the next key answers. When all keys of a provider rest, the next provi
 ```bash
 cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked
 for test in selection placement latency replace input buttons theme region secrets lifecycle \
-  icon models settings; do
+  icon models settings click-outside; do
   tests/e2e/$test.sh
 done
 tests/e2e/providers.py

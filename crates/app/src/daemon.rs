@@ -9,7 +9,7 @@ use sdich_core::ipc::{Request, Response};
 use sdich_core::theme::{self, Palette};
 use sdich_core::translator::{Exhausted, Translation, Translator};
 use sdich_core::{lang, ocr, paths};
-use sdich_platform::hyprland::Hyprland;
+use sdich_platform::hyprland::{ClickWatch, Hyprland};
 use sdich_platform::placement::{Placement, Side, place};
 use sdich_platform::replace::{self, Refusal};
 use sdich_platform::watch::{self, Watcher};
@@ -37,6 +37,8 @@ struct OpenPopup {
     view: Entity<Popup>,
     /// The window the text was selected in.
     origin: Option<ActiveWindow>,
+    /// Closes the popup on a click outside. `None` when Hyprland cannot report clicks.
+    _clicks: Option<ClickWatch>,
 }
 
 struct OpenIcon {
@@ -140,7 +142,8 @@ pub async fn handle(daemon: &Entity<Daemon>, request: Request, cx: &mut AsyncApp
         }
         Request::Status => Ok(daemon.read_with(cx, |daemon, cx| daemon.status(cx))),
         Request::Quit => {
-            // Leaves time for the answer to reach the command line.
+            daemon.update(cx, |daemon, cx| daemon.close_popup(cx));
+            // Leaves time for the answer to reach the command line and to stop watching clicks.
             cx.spawn(async move |cx| {
                 cx.background_executor()
                     .timer(Duration::from_millis(50))
@@ -308,12 +311,14 @@ async fn open_popup(
         let window = cx.open_window(popup::options(placement, display), move |_, _| content);
         (window, view)
     });
-    let window = window.await?.into();
+    let window: AnyWindowHandle = window.await?.into();
     daemon.update(cx, |daemon, cx| {
+        let clicks = daemon.close_on_click_outside(window, cx);
         daemon.popup = Some(OpenPopup {
             window,
             view,
             origin: scene.origin,
+            _clicks: clicks,
         });
         daemon.follow_theme(cx);
     });
@@ -468,6 +473,33 @@ impl Daemon {
                 .map(|(_, view)| view.read(cx).status(cx)),
             "palette": self.palette,
         })
+    }
+
+    fn close_on_click_outside(
+        &self,
+        popup: AnyWindowHandle,
+        cx: &mut Context<Self>,
+    ) -> Option<ClickWatch> {
+        let (sender, clicks) = async_channel::unbounded();
+        let watch = self
+            .hyprland
+            .watch_clicks_outside(popup::NAMESPACE, move || {
+                let _ = sender.send_blocking(());
+            })
+            .ok()?;
+        // Ends when the popup closes, because the sender goes with its watch.
+        cx.spawn(async move |daemon, cx| {
+            while clicks.recv().await.is_ok() {
+                let _ = daemon.update(cx, |daemon, cx| {
+                    let open = daemon.popup.as_ref().map(|open| open.window);
+                    if open == Some(popup) {
+                        daemon.close_popup(cx);
+                    }
+                });
+            }
+        })
+        .detach();
+        Some(watch)
     }
 
     pub fn close_popup(&mut self, cx: &mut Context<Self>) {

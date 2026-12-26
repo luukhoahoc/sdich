@@ -38,14 +38,12 @@ pub struct Popup {
     copied: bool,
 }
 
+/// The name of the popup in the compositor.
+pub const NAMESPACE: &str = "sdich-popup";
+
 pub fn options(placement: Placement, display: Option<DisplayId>) -> WindowOptions {
     let height = FIRST_HEIGHT.min(placement.max_height);
-    surface(
-        "sdich-popup",
-        placement,
-        size(px(WIDTH), px(height)),
-        display,
-    )
+    surface(NAMESPACE, placement, size(px(WIDTH), px(height)), display)
 }
 
 /// A surface above the windows that never takes the keyboard.

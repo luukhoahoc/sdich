@@ -102,7 +102,7 @@ until_true 1 icon_gone || fail "the icon stayed after the selection was cleared"
 pass "AC-5 the icon left when the selection was cleared"
 icon_for "The first text."
 choose "The second text."
-until_true 0.2 icon_gone 2>/dev/null || until_true 1 icon_gone || fail "the icon stayed for a new selection"
+until_true 1 icon_gone || fail "the icon stayed for a new selection"
 until_true 2 icon_there || fail "no icon for the new selection"
 pass "AC-5 a new selection takes the old icon away and gets its own"
 sdich selection
