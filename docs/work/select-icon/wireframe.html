@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sdich: icon, model, settings</title>
+<style>
+:root{--accent:#89b4fa;--sel:#45475a;--line:#313244;--bg:#1e1e2e;--deep:#161622;--fg:#cdd6f4;--dim:#9399b2;--red:#f38ba8;--green:#a6e3a1}
+*{box-sizing:border-box;margin:0}
+body{font:14px/1.5 system-ui,sans-serif;background:var(--deep);color:var(--fg);padding:20px;max-width:860px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.tabs button,.btn{background:var(--line);border:1px solid var(--sel);border-radius:8px;padding:5px 12px}
+.tabs button[aria-pressed=true],.btn.main{background:var(--accent);border-color:var(--accent);color:var(--deep);font-weight:600}
+.hint{color:var(--dim);margin-bottom:14px}
+.win{background:var(--bg);border:1px solid var(--accent);border-radius:12px;position:relative}
+.head{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.head svg{width:26px;height:26px}
+.head nav{margin-left:auto;display:flex;gap:4px}
+.head nav button{background:none;border:0;border-radius:8px;padding:4px 10px;color:var(--dim)}
+.head nav button[aria-current=true]{background:var(--sel);color:var(--fg)}
+.body{padding:16px;min-height:330px}
+.read{font-size:17px;line-height:1.9;max-width:60ch}
+.read::selection,.read *::selection{background:var(--accent);color:var(--deep)}
+#dot{position:absolute;width:28px;height:28px;padding:0;border:0;background:none;border-radius:8px}
+#dot svg{width:28px;height:28px;display:block}
+#pop{position:absolute;width:min(340px,calc(100% - 24px));background:var(--bg);border:1px solid var(--accent);border-radius:12px;padding:12px}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.set{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,300px);gap:6px 16px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)}
+.set small{display:block;color:var(--dim)}
+.set input:not([type=checkbox]),.set select,.field{width:100%;background:var(--deep);border:1px solid var(--sel);border-radius:8px;padding:6px 10px}
+.set input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}
+.list{border:1px solid var(--sel);border-radius:8px;margin-top:6px;max-height:170px;overflow:auto;background:var(--deep)}
+.list button{display:block;width:100%;text-align:left;background:none;border:0;padding:6px 10px}
+.list button:hover{background:var(--sel)}
+.dim{color:var(--dim)}.bad{color:var(--red)}.good{color:var(--green)}
+kbd{background:var(--deep);border:1px solid var(--sel);border-radius:6px;padding:1px 7px}
+[hidden]{display:none!important}
+@media(max-width:560px){.set{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="tabs" id="tabs">
+<button data-s="icon">1. Icon khi bôi chữ</button><button data-s="model">2. Chọn model</button><button data-s="settings">3. Settings</button>
+</div>
+<p class="hint" id="hint"></p>
+<div class="win">
+<div class="head"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" rx="200" fill="#16182B"/>
+  <path fill="#FFF6E0" d="M715.28 418.65Q715.28 491.87 659.88 533.29Q604.49 574.72 498.51 574.72Q416.62 574.72 364.12 551.12Q311.61 527.51 311.61 477.42Q311.61 454.3 321.25 437.92Q330.88 421.54 344.37 411.91Q372.31 427.32 408.44 439.36Q444.56 451.41 491.77 451.41Q553.43 451.41 553.43 419.61Q553.43 406.13 541.87 398.42Q530.3 390.71 503.33 385.9L474.43 380.11Q391.58 363.74 350.15 328.09Q308.72 292.45 308.72 227.9Q308.72 155.64 367.49 115.18Q426.26 74.72 520.67 74.72Q567.88 74.72 606.89 83.87Q645.91 93.02 669.03 112.77Q692.15 132.52 692.15 163.35Q692.15 184.55 683.97 200.92Q675.78 217.3 663.25 227.9Q652.66 221.16 630.02 214.41Q607.38 207.67 581.36 202.85Q555.35 198.03 535.12 198.03Q503.33 198.03 485.99 205.26Q468.65 212.48 468.65 227.9Q468.65 238.5 478.28 245.24Q487.92 251.98 514.89 257.76L544.76 264.51Q637.24 285.7 676.26 322.79Q715.28 359.88 715.28 418.65Z"/>
+  <path fill="#F6B81A" d="M512 806.72C424 743.36 416.96 630.72 512 630.72C607.04 630.72 600 743.36 512 806.72ZM512 806.72C545.07 703.45 650.02 661.94 679.39 752.33C708.75 842.72 599.45 870.83 512 806.72ZM512 806.72C620.44 806.25 692.34 893.24 615.45 949.11C538.56 1004.97 478.05 909.7 512 806.72ZM512 806.72C545.95 909.7 485.44 1004.97 408.55 949.11C331.66 893.24 403.56 806.25 512 806.72ZM512 806.72C424.55 870.83 315.25 842.72 344.61 752.33C373.98 661.94 478.93 703.45 512 806.72ZM459.2 806.72a52.8 52.8 0 1 1 105.6 0a52.8 52.8 0 1 1 -105.6 0Z"/>
+</svg><b id="title"></b><nav id="nav"><button data-s="translate" disabled>Translate</button><button data-s="model">Providers</button><button data-s="settings">Settings</button></nav></div>
+
+<section class="body" id="icon">
+<p class="read" id="read">The best tools disappear. You select a sentence, look at the answer, and go back to work without thinking about the tool at all.</p>
+<button id="dot" hidden aria-label="Translate the selection"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" rx="200" fill="#16182B"/>
+  <path fill="#FFF6E0" d="M715.28 418.65Q715.28 491.87 659.88 533.29Q604.49 574.72 498.51 574.72Q416.62 574.72 364.12 551.12Q311.61 527.51 311.61 477.42Q311.61 454.3 321.25 437.92Q330.88 421.54 344.37 411.91Q372.31 427.32 408.44 439.36Q444.56 451.41 491.77 451.41Q553.43 451.41 553.43 419.61Q553.43 406.13 541.87 398.42Q530.3 390.71 503.33 385.9L474.43 380.11Q391.58 363.74 350.15 328.09Q308.72 292.45 308.72 227.9Q308.72 155.64 367.49 115.18Q426.26 74.72 520.67 74.72Q567.88 74.72 606.89 83.87Q645.91 93.02 669.03 112.77Q692.15 132.52 692.15 163.35Q692.15 184.55 683.97 200.92Q675.78 217.3 663.25 227.9Q652.66 221.16 630.02 214.41Q607.38 207.67 581.36 202.85Q555.35 198.03 535.12 198.03Q503.33 198.03 485.99 205.26Q468.65 212.48 468.65 227.9Q468.65 238.5 478.28 245.24Q487.92 251.98 514.89 257.76L544.76 264.51Q637.24 285.7 676.26 322.79Q715.28 359.88 715.28 418.65Z"/>
+  <path fill="#F6B81A" d="M512 806.72C424 743.36 416.96 630.72 512 630.72C607.04 630.72 600 743.36 512 806.72ZM512 806.72C545.07 703.45 650.02 661.94 679.39 752.33C708.75 842.72 599.45 870.83 512 806.72ZM512 806.72C620.44 806.25 692.34 893.24 615.45 949.11C538.56 1004.97 478.05 909.7 512 806.72ZM512 806.72C545.95 909.7 485.44 1004.97 408.55 949.11C331.66 893.24 403.56 806.25 512 806.72ZM512 806.72C424.55 870.83 315.25 842.72 344.61 752.33C373.98 661.94 478.93 703.45 512 806.72ZM459.2 806.72a52.8 52.8 0 1 1 105.6 0a52.8 52.8 0 1 1 -105.6 0Z"/>
+</svg></button>
+<div id="pop" hidden><div class="row dim"><span>EN → VI</span><span>Google</span><button class="btn" id="x" style="margin-left:auto" aria-label="Close">×</button></div>
+<p style="margin:10px 0">(bản dịch của đoạn vừa bôi)</p><div class="row"><button class="btn main">Copy</button><button class="btn">Replace</button><button class="btn">Open in window</button></div></div>
+</section>
+
+<section class="body" id="model">
+<div class="row"><b>Groq</b><span class="dim" id="now"></span><span style="margin-left:auto"></span><button class="btn" id="fail" aria-pressed="false">Thử lúc ko tải được danh sách</button></div>
+<p style="margin:14px 0 4px">Model</p>
+<input class="field" id="q" autocomplete="off" placeholder="Search models">
+<p id="err" class="bad" hidden>Cannot load the list: connection failed. Type a model name and press Enter.</p>
+<div class="list" id="list"></div>
+<p class="dim" style="margin-top:8px">The list comes from the provider. Names here are examples.</p>
+</section>
+
+<section class="body" id="settings">
+<div class="set"><label for="a">Translate to</label><select id="a"><option>Vietnamese</option><option>English</option><option>Japanese</option></select></div>
+<div class="set"><label for="b">Second language<small>Used when the text is already in the first one</small></label><select id="b"><option>English</option><option>Vietnamese</option><option>Japanese</option></select></div>
+<div class="set"><label for="c">Show an icon beside selected text<small>Nothing is sent before you click it</small></label><input id="c" type="checkbox" checked></div>
+<div class="set" id="never"><label for="d">Never show it in<small>App classes, separated by commas</small></label><input id="d" placeholder="kitty, code"></div>
+<div class="set"><label for="e">Languages in pictures<small>Installed Tesseract packs</small></label><select id="e"><option>English</option></select></div>
+<div class="set"><span>Hotkeys<small>Change them in ~/.config/hypr/sdich.lua</small></span><span><kbd>Super D</kbd> <kbd>Super Alt D</kbd> <kbd>Super Y</kbd> <kbd>Super Alt T</kbd></span></div>
+<p class="good" id="saved" style="margin-top:10px" role="status"></p>
+</section>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const hints = {
+  icon: "Bôi đen một đoạn bằng chuột rồi thả ra. Icon hiện cạnh con trỏ, bấm vào mới dịch. Để yên 4 giây thì nó tự biến mất.",
+  model: "Gõ để lọc, bấm để chọn. Automatic là cách sdich đang tự chọn hiện nay.",
+  settings: "Đổi là lưu ngay. Tắt icon thì ô danh sách app cũng ẩn theo.",
+};
+function show(name) {
+  for (const id of Object.keys(hints)) $(id).hidden = id !== name;
+  document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-pressed", b.dataset.s === name));
+  document.querySelectorAll("#nav button").forEach(b => b.setAttribute("aria-current", b.dataset.s === name));
+  $("nav").hidden = name === "icon";
+  $("title").textContent = name === "icon" ? "Một app bất kỳ" : "sdich";
+  $("hint").textContent = hints[name];
+}
+document.querySelectorAll("[data-s]").forEach(b => b.addEventListener("click", () => show(b.dataset.s)));
+
+let wait, hide, at = { x: 40, y: 120 };
+const win = document.querySelector(".win");
+$("read").addEventListener("pointermove", e => {
+  const r = win.getBoundingClientRect();
+  at = { x: e.clientX - r.left, y: e.clientY - r.top };
+});
+document.addEventListener("selectionchange", () => {
+  clearTimeout(wait);
+  $("dot").hidden = true;
+  const s = getSelection();
+  if (s.toString().trim().length < 2 || !$("read").contains(s.anchorNode)) return;
+  $("pop").hidden = true;
+  wait = setTimeout(() => {
+    $("dot").style.left = Math.min(at.x + 8, win.clientWidth - 34) + "px";
+    $("dot").style.top = at.y + 12 + "px";
+    $("dot").hidden = false;
+    clearTimeout(hide);
+    hide = setTimeout(() => { $("dot").hidden = true; }, 4000);
+  }, 250);
+});
+$("dot").addEventListener("pointerdown", e => e.preventDefault());
+$("dot").addEventListener("click", () => {
+  $("pop").style.left = Math.max(12, Math.min(parseFloat($("dot").style.left), win.clientWidth - 352)) + "px";
+  $("pop").style.top = $("dot").style.top;
+  $("dot").hidden = true;
+  $("pop").hidden = false;
+});
+$("x").addEventListener("click", () => { $("pop").hidden = true; });
+
+const names = ["llama-3.3-70b-versatile", "gpt-oss-120b", "gpt-oss-20b", "qwen3-32b"];
+const auto = "Automatic (" + names[0] + ")";
+let failed = false;
+function pick(name) { $("now").textContent = name; $("q").value = ""; list(); }
+function list() {
+  $("list").replaceChildren(...[auto, ...names].filter(n => n.toLowerCase().includes($("q").value.toLowerCase())).map(n => {
+    const b = document.createElement("button");
+    b.textContent = n;
+    b.addEventListener("click", () => pick(n));
+    return b;
+  }));
+  $("list").hidden = failed;
+  $("err").hidden = !failed;
+  $("q").placeholder = failed ? "Model name" : "Search models";
+}
+$("q").addEventListener("input", list);
+$("q").addEventListener("keydown", e => { if (e.key === "Enter" && failed && $("q").value.trim()) pick($("q").value.trim()); });
+$("fail").addEventListener("click", () => { failed = !failed; $("fail").setAttribute("aria-pressed", failed); list(); });
+
+$("settings").addEventListener("change", () => {
+  $("never").hidden = !$("c").checked;
+  $("saved").textContent = "Saved";
+  setTimeout(() => { $("saved").textContent = ""; }, 1500);
+});
+pick(auto);
+show("icon");
+</script>
+</body>
+</html>
