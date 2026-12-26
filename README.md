@@ -39,6 +39,12 @@ Google answers first and needs no key. It is a public web endpoint without a gua
 provider of your own for daily use: DeepL Free, Groq, OpenRouter, Gemini, Cerebras, Mistral, or any
 server that speaks the OpenAI API, such as Ollama.
 
+Routers that collect many providers behind one address work too: 9Router, OmniRoute, FreeLLMAPI,
+LiteLLM, CLIProxyAPI and New API. sdich expects them at their usual local address, and **Set up**
+changes it. Paste the key that the router created. OmniRoute and FreeLLMAPI pick the model
+themselves (`auto`). For the others sdich picks a model with "free" in its name, never another one,
+because a router can sit in front of a paid account. If there is none, enter a model name.
+
 ```bash
 sdich providers                 # opens the window, with a link to each key page
 sdich providers detect          # lists keys you already have, stores nothing

@@ -66,6 +66,7 @@ pub struct ProviderView {
     pub kind: Kind,
     pub key_page: Option<&'static str>,
     pub base_url: String,
+    pub local: bool,
     pub model: Option<String>,
     /// Position in the chain, from 1. `None` when the provider is off.
     pub position: Option<usize>,
@@ -189,6 +190,7 @@ impl Translator {
                     kind: preset.kind,
                     key_page: preset.key_page,
                     base_url: base_url(&state.config, preset),
+                    local: preset.local,
                     model: settings
                         .and_then(|entry| entry.model.clone())
                         .or_else(|| state.models.get(preset.id).cloned()),
@@ -379,6 +381,7 @@ impl Translator {
             let configured = state.config.providers.get(id);
             endpoint.model = configured
                 .and_then(|entry| entry.model.clone())
+                .or_else(|| endpoint.preset.default_model.map(String::from))
                 .or_else(|| state.models.get(id).cloned());
         }
         if endpoint.model.is_none() {
@@ -416,7 +419,7 @@ fn build_pools(config: &Config, store: &dyn KeyStore) -> BTreeMap<&'static str, 
                 })
                 .collect();
             // Google needs no key, and neither does a local server such as Ollama.
-            if keys.is_empty() && matches!(preset.id, "google" | "custom") {
+            if keys.is_empty() && (preset.id == "google" || preset.local) {
                 keys.push(Key::new("keyless", "", None));
             }
             (preset.id, Pool { keys })

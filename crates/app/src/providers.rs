@@ -12,6 +12,7 @@ use gpui_kit::*;
 use sdich_core::detect::{self, Found, LocalServer};
 use sdich_core::paths;
 use sdich_core::pool::KeyState;
+use sdich_core::provider;
 use sdich_core::translator::{ProviderView, Translator};
 
 struct Message {
@@ -115,9 +116,7 @@ impl ProvidersView {
         self.open = (self.open != Some(view.id)).then_some(view.id);
         let config = self.translator.config();
         let settings = config.providers.get(view.id);
-        let url = settings
-            .and_then(|entry| entry.base_url.clone())
-            .unwrap_or_default();
+        let url = view.base_url.clone();
         let model = settings
             .and_then(|entry| entry.model.clone())
             .unwrap_or_default();
@@ -131,7 +130,7 @@ impl ProvidersView {
         cx.notify();
     }
 
-    fn save_settings(&mut self, provider: &'static str, cx: &mut Context<Self>) {
+    fn save_settings(&mut self, provider: &'static str, local: bool, cx: &mut Context<Self>) {
         let filled = |input: &Entity<InputState>| {
             let value = input.read(cx).value().trim().to_string();
             (!value.is_empty()).then_some(value)
@@ -143,9 +142,11 @@ impl ProvidersView {
                 let saved = translator.update(|config| {
                     let entry = config.providers.entry(provider.into()).or_default();
                     entry.model = model;
-                    if provider == "custom" {
-                        let usable = url.is_some();
-                        entry.base_url = url;
+                    if local {
+                        let usable = url.is_some() || provider != "custom";
+                        // The usual address is not stored, so a later version can change it.
+                        let usual = provider::preset(provider).map(|preset| preset.base_url);
+                        entry.base_url = url.filter(|url| Some(url.as_str()) != usual);
                         if usable {
                             config.enable(provider);
                         }
@@ -334,13 +335,13 @@ impl ProvidersView {
     }
 
     fn form(&self, view: &ProviderView, cx: &mut Context<Self>) -> Div {
-        let provider = view.id;
+        let (provider, local) = (view.id, view.local);
         div()
             .flex()
             .flex_col()
             .gap_2()
             .pl(px(30.0))
-            .when(provider == "custom", |form| {
+            .when(local, |form| {
                 form.child(Input::new(&self.url_input).small())
             })
             .child(
@@ -390,9 +391,14 @@ impl ProvidersView {
                         .flex()
                         .gap_2()
                         .child(div().flex_1().child(Input::new(&self.model_input).small()))
-                        .child(Button::new("save").label("Save").small().on_click(
-                            cx.listener(move |this, _, _, cx| this.save_settings(provider, cx)),
-                        )),
+                        .child(
+                            Button::new("save")
+                                .label("Save")
+                                .small()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.save_settings(provider, local, cx);
+                                })),
+                        ),
                 )
             })
     }
@@ -413,7 +419,7 @@ impl ProvidersView {
         let is_on = view.position.is_some();
         let is_usable = match provider {
             "google" => true,
-            "custom" => !view.base_url.is_empty(),
+            _ if view.local => !view.base_url.is_empty(),
             _ => !view.keys.is_empty(),
         };
         let opened = view.clone();
@@ -472,7 +478,7 @@ impl ProvidersView {
                             Button::new(SharedString::from(format!("form-{provider}")))
                                 .label(if self.open == Some(provider) {
                                     "Close"
-                                } else if provider == "custom" {
+                                } else if view.local {
                                     "Set up"
                                 } else {
                                     "Add key"

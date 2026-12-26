@@ -18,12 +18,20 @@ BIN = pathlib.Path(os.environ.get("SDICH_BIN", ROOT / "target/release")) / "sdic
 KEYS = [f"sdich-fake-{name}-{os.getpid()}-{tail}" for name, tail in (("one", "AAAA"), ("two", "BBBB"))]
 mode = "ok"
 seen = []
+models = []
 
 
 class Provider(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
-        source = json.loads(self.rfile.read(int(self.headers["content-length"])))["messages"][-1]["content"]
+        request = json.loads(self.rfile.read(int(self.headers["content-length"])))
         key = (self.headers["authorization"] or "").removeprefix("Bearer ")
+        if mode == "router":
+            models.append(request.get("model"))
+            if not key.endswith("BBBB"):
+                return self.answer(401, '{"error": "Invalid API key"}')
+            if not request.get("model"):
+                return self.answer(400, '{"error": "Missing model"}')
+        source = request["messages"][-1]["content"]
         seen.append(key[-4:])
         good = json.dumps({"choices": [{"message": {"content": f"[dịch] {source}"}}]})
         first = key.endswith("AAAA")
@@ -45,6 +53,8 @@ class Provider(http.server.BaseHTTPRequestHandler):
             self.answer(200, good)
 
     def do_GET(self):
+        if mode == "router":
+            return self.answer(200, json.dumps({"data": [{"id": "cx/paid"}, {"id": "oc/small-flash-free"}]}))
         self.answer(401 if mode == "401" and self.headers["authorization"].endswith("AAAA") else 200, '{"data": []}')
 
     def answer(self, status, body, headers=None):
@@ -122,9 +132,29 @@ try:
     assert not any(key in everything + stored for key in KEYS), "a key leaked"
     print("ok: no full key in output, config or log")
     assert (work / "state/sdich.log").stat().st_mode & 0o777 == 0o600
-finally:
+
+    mode = "router"
+    url = f"http://127.0.0.1:{server.server_port}"
+    config.write_text(
+        config.read_text().replace('chain = ["custom"]', 'chain = ["9router", "omniroute"]')
+        + f'\n[providers.9router]\nbase_url = "{url}"\n[providers.omniroute]\nbase_url = "{url}"\n'
+    )
+    expect("store a bad key for a router", sdich("providers", "add", "9router", text=KEYS[0]), 0, "AAAA")
+    expect("its public model list does not hide that", sdich("providers", "test", "9router"), 0, "invalid key (401)")
+    expect("add the good key", sdich("providers", "add", "9router", text=KEYS[1]), 0, "BBBB")
+    expect("test the good key", sdich("providers", "test", "9router", "k2"), 0, "valid")
+    models.clear()
+    expect("9Router answers", sdich("translate", "Text four"), 0, "[dịch] Text four")
+    assert models[-1] == "oc/small-flash-free", models
+    sdich("providers", "add", "omniroute", text=KEYS[1])
     for id in ("k1", "k2"):
-        sdich("providers", "remove", "custom", id)
+        sdich("providers", "remove", "9router", id)
+    expect("the next router answers", sdich("translate", "Text five"), 0, "[dịch] Text five")
+    assert models[-1] == "auto", models
+    print("ok: a free model for 9Router, auto for OmniRoute")
+finally:
+    for provider, id in (("custom", "k1"), ("custom", "k2"), ("9router", "k1"), ("9router", "k2"), ("omniroute", "k1")):
+        sdich("providers", "remove", provider, id)
 
 config.write_text("chain = [")
 expect("broken config", sdich("translate", "Text"), 1, "not valid")

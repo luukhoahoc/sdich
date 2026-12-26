@@ -27,12 +27,24 @@ pub struct Preset {
     /// Environment variables that usually hold a key for this provider.
     #[serde(skip)]
     pub env_names: &'static [&'static str],
-    /// Path that answers 401 to a bad key. `/models` is public on some services.
+    /// Path that answers 401 to a bad key. `/models` is public on some services, routers included.
     #[serde(skip)]
     pub check_path: &'static str,
     /// Parts of model names, best first, used when the user chose no model.
     #[serde(skip)]
     pub model_hints: &'static [&'static str],
+    /// A name the service itself resolves to a model.
+    #[serde(skip)]
+    pub default_model: Option<&'static str>,
+    /// Runs on a machine of the user: the address can change and a key is optional.
+    pub local: bool,
+}
+
+impl Preset {
+    /// A gateway in front of many providers, such as 9Router.
+    pub fn is_router(&self) -> bool {
+        self.local && self.id != "custom"
+    }
 }
 
 pub static PRESETS: &[Preset] = &[
@@ -45,6 +57,8 @@ pub static PRESETS: &[Preset] = &[
         env_names: &[],
         check_path: "",
         model_hints: &[],
+        default_model: None,
+        local: false,
     },
     Preset {
         id: "deepl",
@@ -55,6 +69,8 @@ pub static PRESETS: &[Preset] = &[
         env_names: &["DEEPL_API_KEY", "DEEPL_AUTH_KEY"],
         check_path: "/v2/usage",
         model_hints: &[],
+        default_model: None,
+        local: false,
     },
     Preset {
         id: "groq",
@@ -65,6 +81,8 @@ pub static PRESETS: &[Preset] = &[
         env_names: &["GROQ_API_KEY"],
         check_path: "/models",
         model_hints: &["llama-3.3-70b", "gpt-oss-120b", "qwen", "llama"],
+        default_model: None,
+        local: false,
     },
     Preset {
         id: "openrouter",
@@ -75,6 +93,8 @@ pub static PRESETS: &[Preset] = &[
         env_names: &["OPENROUTER_API_KEY"],
         check_path: "/key",
         model_hints: &["gemma", "glm", "openrouter/free"],
+        default_model: None,
+        local: false,
     },
     Preset {
         id: "gemini",
@@ -89,6 +109,8 @@ pub static PRESETS: &[Preset] = &[
         ],
         check_path: "/models",
         model_hints: &["flash-lite-latest", "flash-latest", "flash-lite", "flash"],
+        default_model: None,
+        local: false,
     },
     Preset {
         id: "cerebras",
@@ -99,6 +121,8 @@ pub static PRESETS: &[Preset] = &[
         env_names: &["CEREBRAS_API_KEY"],
         check_path: "/models",
         model_hints: &["gpt-oss-120b", "qwen", "llama"],
+        default_model: None,
+        local: false,
     },
     Preset {
         id: "mistral",
@@ -109,6 +133,80 @@ pub static PRESETS: &[Preset] = &[
         env_names: &["MISTRAL_API_KEY"],
         check_path: "/models",
         model_hints: &["mistral-small-latest", "mistral-small", "mistral-medium"],
+        default_model: None,
+        local: false,
+    },
+    Preset {
+        id: "9router",
+        name: "9Router",
+        kind: Kind::OpenAi,
+        base_url: "http://127.0.0.1:20128/v1",
+        key_page: None,
+        env_names: &["NINEROUTER_API_KEY", "NINEROUTER_KEY"],
+        check_path: "",
+        model_hints: &["flash-free", "free"],
+        default_model: None,
+        local: true,
+    },
+    Preset {
+        id: "omniroute",
+        name: "OmniRoute",
+        kind: Kind::OpenAi,
+        base_url: "http://127.0.0.1:20128/v1",
+        key_page: None,
+        env_names: &["OMNIROUTE_API_KEY"],
+        check_path: "",
+        model_hints: &[],
+        default_model: Some("auto"),
+        local: true,
+    },
+    Preset {
+        id: "freellmapi",
+        name: "FreeLLMAPI",
+        kind: Kind::OpenAi,
+        base_url: "http://127.0.0.1:3001/v1",
+        key_page: None,
+        env_names: &["FREELLMAPI_API_KEY"],
+        check_path: "",
+        model_hints: &[],
+        default_model: Some("auto"),
+        local: true,
+    },
+    Preset {
+        id: "litellm",
+        name: "LiteLLM",
+        kind: Kind::OpenAi,
+        base_url: "http://127.0.0.1:4000/v1",
+        key_page: None,
+        env_names: &["LITELLM_API_KEY", "LITELLM_MASTER_KEY"],
+        check_path: "",
+        model_hints: &["free"],
+        default_model: None,
+        local: true,
+    },
+    Preset {
+        id: "cliproxyapi",
+        name: "CLIProxyAPI",
+        kind: Kind::OpenAi,
+        base_url: "http://127.0.0.1:8317/v1",
+        key_page: None,
+        env_names: &["CLIPROXYAPI_API_KEY"],
+        check_path: "",
+        model_hints: &["free"],
+        default_model: None,
+        local: true,
+    },
+    Preset {
+        id: "newapi",
+        name: "New API",
+        kind: Kind::OpenAi,
+        base_url: "http://127.0.0.1:3000/v1",
+        key_page: None,
+        env_names: &["NEW_API_KEY"],
+        check_path: "",
+        model_hints: &["free"],
+        default_model: None,
+        local: true,
     },
     Preset {
         id: "custom",
@@ -119,6 +217,8 @@ pub static PRESETS: &[Preset] = &[
         env_names: &[],
         check_path: "/models",
         model_hints: &["gemma", "qwen", "llama"],
+        default_model: None,
+        local: true,
     },
 ];
 
@@ -152,7 +252,7 @@ impl std::fmt::Display for Failure {
             Self::Unreachable(reason) => write!(f, "unreachable ({reason})"),
             Self::Rejected { status } => write!(f, "request refused ({status})"),
             Self::BadAnswer => write!(f, "unexpected answer"),
-            Self::NoModel => write!(f, "no usable chat model"),
+            Self::NoModel => write!(f, "choose a model first"),
         }
     }
 }
@@ -242,6 +342,13 @@ impl Http {
     pub fn check_key(&self, endpoint: &Endpoint) -> Result<(), Failure> {
         if endpoint.preset.kind == Kind::GoogleWeb {
             return self.google(endpoint, "ok", "vi").map(drop);
+        }
+        if endpoint.preset.is_router() {
+            // An empty request passes the key check and then fails, so it costs nothing.
+            return match self.post(endpoint, "/chat/completions", &json!({})) {
+                Ok(_) | Err(Failure::Rejected { status: 400 | 422 }) => Ok(()),
+                Err(failure) => Err(failure),
+            };
         }
         self.get(endpoint, endpoint.preset.check_path).map(drop)
     }
@@ -385,6 +492,11 @@ fn rank_models(list: &Value, preset: &Preset) -> Vec<String> {
         .flatten()
         // OpenRouter mixes paid and free models. Without a chosen model only free ones may be used.
         .filter(|model| preset.id != "openrouter" || is_free(model))
+        // A router can sit in front of a paid account, and its list has no prices.
+        .filter(|model| {
+            let id = model["id"].as_str().unwrap_or_default();
+            !preset.is_router() || id.to_lowercase().contains("free")
+        })
         .filter_map(|model| model["id"].as_str())
         .map(|id| id.strip_prefix("models/").unwrap_or(id))
         .filter(|id| {
@@ -426,12 +538,23 @@ mod tests {
             ("gemini", Some("https://aistudio.google.com/apikey")),
             ("cerebras", Some("https://cloud.cerebras.ai/")),
             ("mistral", Some("https://console.mistral.ai/api-keys")),
+            ("9router", None),
+            ("omniroute", None),
+            ("freellmapi", None),
+            ("litellm", None),
+            ("cliproxyapi", None),
+            ("newapi", None),
             ("custom", None),
         ];
         let actual: Vec<_> = PRESETS.iter().map(|p| (p.id, p.key_page)).collect();
         assert_eq!(actual, expected);
         for preset in PRESETS {
-            assert!(preset.base_url.is_empty() || preset.base_url.starts_with("https://"));
+            let safe = if preset.is_router() {
+                "http://127.0.0.1:"
+            } else {
+                "https://"
+            };
+            assert!(preset.base_url.is_empty() || preset.base_url.starts_with(safe));
         }
     }
 
@@ -445,6 +568,22 @@ mod tests {
         ]});
         let ranked = rank_models(&list, preset("openrouter").unwrap());
         assert_eq!(ranked, ["google/gemma-4:free", "openrouter/free"]);
+    }
+
+    #[test]
+    fn a_router_never_picks_a_model_that_may_cost_money() {
+        let list = json!({ "data": [
+            { "id": "cx/gpt-6-luna" },
+            { "id": "oc/iceman-free" },
+            { "id": "oc/deepseek-v4-flash-free" },
+        ]});
+        let router = preset("9router").unwrap();
+        assert_eq!(
+            rank_models(&list, router),
+            ["oc/deepseek-v4-flash-free", "oc/iceman-free"]
+        );
+        let paid = json!({ "data": [{ "id": "cx/gpt-6-luna" }] });
+        assert!(rank_models(&paid, router).is_empty());
     }
 
     #[test]
