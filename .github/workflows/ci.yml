@@ -109,6 +109,14 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: try-on-macos
+      - name: Get the apps ready
+        run: |
+          # Otherwise macOS asks on the screen whether to open an app from the internet.
+          for app in "Google Chrome" "Microsoft Edge" Firefox; do
+            sudo xattr -dr com.apple.quarantine "/Applications/$app.app" || true
+          done
+          # The first start of TextEdit on a fresh Intel runner takes more than a minute.
+          echo warm >warm.txt && open -a TextEdit warm.txt && sleep 90 && killall TextEdit
       - name: Read, click and replace in real apps
         timeout-minutes: 12
         run: |
