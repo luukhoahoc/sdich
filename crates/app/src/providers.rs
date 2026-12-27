@@ -19,6 +19,7 @@ use sdich_core::translator::{ProviderView, Translator};
 use serde_json::{Value, json};
 
 use crate::choice::{Choice, Choices};
+use crate::text::{self, tr};
 
 struct Message {
     text: String,
@@ -57,6 +58,17 @@ pub struct ProvidersView {
     messages: HashMap<String, Message>,
 }
 
+fn key_hint() -> &'static str {
+    tr("Paste an API key", "Dán API key")
+}
+
+fn model_hint() -> &'static str {
+    tr(
+        "Model name (empty: automatic)",
+        "Tên model (để trống: tự chọn)",
+    )
+}
+
 impl ProvidersView {
     pub fn new(translator: Arc<Translator>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self {
@@ -68,16 +80,25 @@ impl ProvidersView {
             key_input: cx.new(|cx| {
                 InputState::new(window, cx)
                     .masked(true)
-                    .placeholder("Paste an API key")
+                    .placeholder(key_hint())
             }),
             url_input: cx
                 .new(|cx| InputState::new(window, cx).placeholder("http://127.0.0.1:11434/v1")),
-            model_input: cx
-                .new(|cx| InputState::new(window, cx).placeholder("Model name (empty: automatic)")),
+            model_input: cx.new(|cx| InputState::new(window, cx).placeholder(model_hint())),
             models: Models::None,
             models_of: None,
             messages: HashMap::new(),
         }
+    }
+
+    /// Follows the language of the interface.
+    pub fn relabel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.key_input.update(cx, |input, cx| {
+            input.set_placeholder(key_hint(), window, cx)
+        });
+        self.model_input.update(cx, |input, cx| {
+            input.set_placeholder(model_hint(), window, cx)
+        });
     }
 
     /// Looks for keys that are not in a pool yet.
@@ -189,22 +210,35 @@ impl ProvidersView {
         let offered = match offered {
             Ok(offered) if !offered.names.is_empty() => offered,
             Ok(_) => {
-                self.models = Models::Failed("the provider offers no chat model".into());
+                self.models = Models::Failed(
+                    tr(
+                        "the provider offers no chat model",
+                        "provider không có model chat nào",
+                    )
+                    .into(),
+                );
                 return;
             }
             Err(failure) => {
-                self.models = Models::Failed(failure.to_string());
+                self.models = Models::Failed(text::failure(&failure));
                 return;
             }
         };
         let chosen = self.chosen_model(provider).unwrap_or_default();
         let automatic = match offered.automatic {
-            Some(name) => format!("Automatic ({name})"),
-            None => "Automatic (no free model found)".into(),
+            Some(name) => format!("{} ({name})", tr("Automatic", "Tự chọn")),
+            None => tr(
+                "Automatic (no free model found)",
+                "Tự chọn (không có model miễn phí)",
+            )
+            .into(),
         };
         let mut choices = vec![Choice::new(automatic, "")];
         if !chosen.is_empty() && !offered.names.contains(&chosen) {
-            choices.push(Choice::new(format!("{chosen} (not in the list)"), &chosen));
+            choices.push({
+                let missing = tr("not in the list", "không có trong danh sách");
+                Choice::new(format!("{chosen} ({missing})"), &chosen)
+            });
         }
         choices.extend(offered.names.iter().map(|name| Choice::new(name, name)));
         let list = cx.new(|cx| {
@@ -245,7 +279,7 @@ impl ProvidersView {
                     .update(|config| {
                         config.providers.entry(provider.into()).or_default().model = model;
                     })
-                    .map(|()| "model saved".into())
+                    .map(|()| tr("model saved", "đã lưu model").into())
                     .map_err(|error| error.to_string())
             },
             window,
@@ -260,7 +294,9 @@ impl ProvidersView {
             Models::Ready { list, .. } => ("ready", list.read(cx).selected_value().cloned()),
             Models::Failed(reason) => (reason.as_str(), None),
         };
-        json!({ "open": self.open, "models": state, "chosen": chosen })
+        json!({
+            "open": self.open, "models": state, "chosen": chosen, "found": self.found.len(),
+        })
     }
 
     fn add_key(
@@ -273,7 +309,10 @@ impl ProvidersView {
         self.run(
             provider.into(),
             move |translator| match translator.add_key(provider, &secret) {
-                Ok(()) => Ok(format!("added …{}", sdich_core::tail(secret.trim()))),
+                Ok(()) => {
+                    let added = tr("added", "đã thêm");
+                    Ok(format!("{added} …{}", sdich_core::tail(secret.trim())))
+                }
                 Err(error) => Err(error.to_string()),
             },
             window,
@@ -317,7 +356,7 @@ impl ProvidersView {
                     }
                 });
                 saved
-                    .map(|()| "saved".into())
+                    .map(|()| tr("saved", "đã lưu").into())
                     .map_err(|error| error.to_string())
             },
             window,
@@ -350,15 +389,17 @@ impl ProvidersView {
                 })
             })
             .collect();
-        let custom_url = self
-            .list
-            .iter()
-            .find(|view| view.id == "custom")
-            .map(|view| view.base_url.clone());
+        // Also a server that an earlier version set up as the custom provider.
+        let in_use = |server: &LocalServer| {
+            self.list.iter().any(|view| {
+                view.position.is_some()
+                    && (view.id == server.provider || view.base_url == server.base_url)
+            })
+        };
         let servers: Vec<&LocalServer> = self
             .servers
             .iter()
-            .filter(|server| Some(&server.base_url) != custom_url.as_ref())
+            .filter(|server| !in_use(server))
             .collect();
         if new_keys.is_empty() && servers.is_empty() {
             return None;
@@ -383,7 +424,7 @@ impl ProvidersView {
                 div()
                     .text_sm()
                     .font_weight(FontWeight::MEDIUM)
-                    .child("Found on this machine"),
+                    .child(tr("Found on this machine", "Tìm thấy trên máy này")),
             );
         for (index, found) in new_keys.into_iter().enumerate() {
             let (provider, secret) = (found.provider, found.secret.clone());
@@ -394,7 +435,7 @@ impl ProvidersView {
                 )
                 .child(
                     Button::new(("import", index))
-                        .label("Import")
+                        .label(tr("Import", "Thêm vào"))
                         .small()
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.add_key(provider, secret.clone(), window, cx);
@@ -403,25 +444,19 @@ impl ProvidersView {
             );
         }
         for (index, server) in servers.into_iter().enumerate() {
-            let url = server.base_url.clone();
+            let provider = server.provider;
             section = section.child(
-                row(server.name.into(), server.base_url.clone()).child(
-                    Button::new(("server", index))
-                        .label("Use as Custom")
+                row(server.name.into(), server.base_url.into()).child(
+                    Button::new((provider, index))
+                        .label(tr("Turn on", "Bật"))
                         .small()
                         .on_click(cx.listener(move |this, _, window, cx| {
-                            let url = url.clone();
                             this.run(
-                                "custom".into(),
+                                provider.into(),
                                 move |translator| {
-                                    let saved = translator.update(|config| {
-                                        let entry =
-                                            config.providers.entry("custom".into()).or_default();
-                                        entry.base_url = Some(url);
-                                        config.enable("custom");
-                                    });
+                                    let saved = translator.update(|config| config.enable(provider));
                                     saved
-                                        .map(|()| "added".into())
+                                        .map(|()| tr("turned on", "đã bật").into())
                                         .map_err(|error| error.to_string())
                                 },
                                 window,
@@ -431,9 +466,10 @@ impl ProvidersView {
                 ),
             );
         }
-        Some(section.child(div().text_xs().text_color(dim).child(
+        Some(section.child(div().text_xs().text_color(dim).child(tr(
             "Only the last 4 characters are shown. Nothing is stored until you press Import.",
-        )))
+            "Chỉ hiện 4 ký tự cuối. Chưa lưu gì cho tới khi bạn bấm Thêm vào.",
+        ))))
     }
 
     fn keys(&self, view: &ProviderView, cx: &mut Context<Self>) -> Vec<Div> {
@@ -443,12 +479,14 @@ impl ProvidersView {
             .map(|key| {
                 let slot = format!("{provider}/{}", key.id);
                 let (state, colour) = match key.state {
-                    KeyState::Ready => ("ready".to_string(), cx.theme().success),
+                    KeyState::Ready => (tr("ready", "sẵn sàng").to_string(), cx.theme().success),
                     KeyState::Resting { seconds } => {
-                        (format!("resting {seconds} s"), cx.theme().warning)
+                        let resting = tr("resting", "đang nghỉ");
+                        (format!("{resting} {seconds} s"), cx.theme().warning)
                     }
                     KeyState::Invalid { status } => {
-                        (format!("invalid ({status})"), cx.theme().danger)
+                        let invalid = tr("invalid", "không hợp lệ");
+                        (format!("{invalid} ({status})"), cx.theme().danger)
                     }
                 };
                 let (test_id, remove_id) = (key.id.clone(), key.id.clone());
@@ -464,15 +502,15 @@ impl ProvidersView {
                     .child(div().flex_1())
                     .child(
                         Button::new(SharedString::from(format!("test-{slot}")))
-                            .label("Test")
+                            .label(tr("Test", "Thử"))
                             .xsmall()
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 let id = test_id.clone();
                                 this.run(
                                     test_slot.clone(),
                                     move |translator| match translator.check_key(provider, &id) {
-                                        Ok(()) => Ok("valid (200)".into()),
-                                        Err(failure) => Err(failure.to_string()),
+                                        Ok(()) => Ok(tr("valid (200)", "dùng được (200)").into()),
+                                        Err(failure) => Err(text::failure(&failure)),
                                     },
                                     window,
                                     cx,
@@ -484,13 +522,13 @@ impl ProvidersView {
                             .icon(IconName::Close)
                             .ghost()
                             .xsmall()
-                            .tooltip("Remove this key")
+                            .tooltip(tr("Remove this key", "Xoá key này"))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 let id = remove_id.clone();
                                 this.run(
                                     provider.into(),
                                     move |translator| match translator.remove_key(provider, &id) {
-                                        Ok(()) => Ok("removed".into()),
+                                        Ok(()) => Ok(tr("removed", "đã xoá").into()),
                                         Err(error) => Err(error.to_string()),
                                     },
                                     window,
@@ -515,11 +553,14 @@ impl ProvidersView {
                         .flex()
                         .gap_2()
                         .child(div().flex_1().child(Input::new(&self.url_input).small()))
-                        .child(Button::new("save-url").label("Save").small().on_click(
-                            cx.listener(move |this, _, window, cx| {
-                                this.save_url(provider, window, cx);
-                            }),
-                        )),
+                        .child(
+                            Button::new("save-url")
+                                .label(tr("Save", "Lưu"))
+                                .small()
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.save_url(provider, window, cx);
+                                })),
+                        ),
                 )
             })
             .child(
@@ -533,7 +574,7 @@ impl ProvidersView {
                     )
                     .child(
                         Button::new("test-new")
-                            .label("Test")
+                            .label(tr("Test", "Thử"))
                             .small()
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 let secret = this.key_input.read(cx).value().to_string();
@@ -542,8 +583,10 @@ impl ProvidersView {
                                     move |translator| {
                                         let secret = (!secret.trim().is_empty()).then_some(secret);
                                         match translator.check_secret(provider, secret.as_deref()) {
-                                            Ok(()) => Ok("valid (200)".into()),
-                                            Err(failure) => Err(failure.to_string()),
+                                            Ok(()) => {
+                                                Ok(tr("valid (200)", "dùng được (200)").into())
+                                            }
+                                            Err(failure) => Err(text::failure(&failure)),
                                         }
                                     },
                                     window,
@@ -553,7 +596,7 @@ impl ProvidersView {
                     )
                     .child(
                         Button::new("add-new")
-                            .label("Add to pool")
+                            .label(tr("Add to pool", "Thêm key"))
                             .small()
                             .primary()
                             .on_click(cx.listener(move |this, _, window, cx| {
@@ -579,17 +622,15 @@ impl ProvidersView {
         );
         Some(match &self.models {
             Models::None => return None,
-            Models::Loading => row.child(
-                div()
-                    .text_sm()
-                    .text_color(dim)
-                    .child("Loading the list from the provider"),
-            ),
+            Models::Loading => row.child(div().text_sm().text_color(dim).child(tr(
+                "Loading the list from the provider",
+                "Đang tải danh sách từ provider",
+            ))),
             Models::Ready { list, .. } => row.child(
                 div().flex_1().min_w_0().child(
                     Select::new(list)
                         .small()
-                        .search_placeholder("Search models"),
+                        .search_placeholder(tr("Search models", "Tìm model")),
                 ),
             ),
             Models::Failed(reason) => div()
@@ -598,15 +639,20 @@ impl ProvidersView {
                 .gap_1()
                 .child(
                     row.child(div().flex_1().child(Input::new(&self.model_input).small()))
-                        .child(Button::new("save-model").label("Save").small().on_click(
-                            cx.listener(move |this, _, window, cx| {
-                                let name = this.model_input.read(cx).value().to_string();
-                                this.save_model(provider, name, window, cx);
-                            }),
-                        )),
+                        .child(
+                            Button::new("save-model")
+                                .label(tr("Save", "Lưu"))
+                                .small()
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    let name = this.model_input.read(cx).value().to_string();
+                                    this.save_model(provider, name, window, cx);
+                                })),
+                        ),
                 )
                 .child(div().text_xs().text_color(cx.theme().danger).child(format!(
-                    "The list could not be loaded: {reason}. Type the name of a model."
+                    "{}: {reason}. {}",
+                    tr("The list could not be loaded", "Không tải được danh sách"),
+                    tr("Type the name of a model.", "Hãy gõ tên model."),
                 ))),
         })
     }
@@ -619,7 +665,7 @@ impl ProvidersView {
             .map_or("·".to_string(), |position| position.to_string());
         let detail = match (&view.model, view.key_page) {
             (Some(model), _) => model.clone(),
-            (None, None) if provider == "google" => "no key needed".into(),
+            (None, None) if provider == "google" => tr("no key needed", "không cần key").into(),
             (None, None) => view.base_url.clone(),
             (None, Some(_)) => String::new(),
         };
@@ -674,7 +720,7 @@ impl ProvidersView {
                     .when_some(view.key_page, |row, page| {
                         row.child(
                             Button::new(SharedString::from(format!("page-{provider}")))
-                                .label("Get a key")
+                                .label(tr("Get a key", "Lấy key"))
                                 .icon(IconName::ExternalLink)
                                 .ghost()
                                 .small()
@@ -685,11 +731,11 @@ impl ProvidersView {
                         row.child(
                             Button::new(SharedString::from(format!("form-{provider}")))
                                 .label(if self.open == Some(provider) {
-                                    "Close"
+                                    tr("Close", "Đóng")
                                 } else if view.local || !view.keys.is_empty() {
-                                    "Set up"
+                                    tr("Set up", "Thiết lập")
                                 } else {
-                                    "Add key"
+                                    tr("Add key", "Thêm key")
                                 })
                                 .small()
                                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -700,7 +746,7 @@ impl ProvidersView {
                     .when(view.position.is_some_and(|position| position > 1), |row| {
                         row.child(
                             Button::new(SharedString::from(format!("first-{provider}")))
-                                .label("Use first")
+                                .label(tr("Use first", "Ưu tiên"))
                                 .small()
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     this.change_chain(provider, true, window, cx);
@@ -774,12 +820,10 @@ impl Render for ProvidersView {
             .flex_col()
             .gap_2()
             .when(session_only, |page| {
-                page.child(
-                    div()
-                        .text_sm()
-                        .text_color(cx.theme().warning)
-                        .child("No keyring is available. Keys are kept until sdich stops."),
-                )
+                page.child(div().text_sm().text_color(cx.theme().warning).child(tr(
+                    "No keyring is available. Keys are kept until sdich stops.",
+                    "Máy không có keyring. Key chỉ được giữ tới khi sdich tắt.",
+                )))
             })
             .children(self.found_section(cx))
             .child(
@@ -787,8 +831,13 @@ impl Render for ProvidersView {
                     .text_xs()
                     .text_color(cx.theme().muted_foreground)
                     .child(format!(
-                        "Order: {}. When every key of a provider is rate-limited, the next one answers.",
-                        chain.join(" → ")
+                        "{}: {}. {}",
+                        tr("Order", "Thứ tự"),
+                        chain.join(" → "),
+                        tr(
+                            "When a provider cannot answer, the next one does.",
+                            "Provider nào không trả lời được thì tới provider kế tiếp.",
+                        ),
                     )),
             )
             .children(

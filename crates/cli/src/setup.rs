@@ -17,15 +17,17 @@ hl.bind("SUPER + D", hl.dsp.exec_cmd("sdich selection"), { description = "Transl
 hl.bind("SUPER + ALT + D", hl.dsp.exec_cmd("sdich replace"), { description = "Replace selection with its translation" })
 hl.bind("SUPER + Y", hl.dsp.exec_cmd("sdich input"), { description = "Open the translate window" })
 hl.bind("SUPER + ALT + T", hl.dsp.exec_cmd("sdich ocr"), { description = "Translate a screen region" })
+hl.bind("SUPER + ALT + E", hl.dsp.exec_cmd("sdich smart"), { description = "Smart editing on or off" })
 
--- The popup and the icon appear at once, without the layer animation.
-hl.layer_rule({ match = { namespace = "^sdich-(popup|icon)$" }, no_anim = true })
+-- The popup and the icons appear at once, without the layer animation.
+hl.layer_rule({ match = { namespace = "^sdich-(popup|icon|tip)$" }, no_anim = true })
 -- The translate window floats in the middle.
 hl.window_rule({ match = { class = "^sdich$" }, float = true, center = true })
 
--- Starts with the session, so the first hotkey is as fast as the next ones.
+-- Starts with the session, so the first hotkey is as fast as the next ones. The settings of sdich
+-- can turn that off.
 hl.on("hyprland.start", function()
-  hl.exec_cmd("sdich start")
+  hl.exec_cmd("sdich start --session")
 end)
 "#;
 
@@ -71,7 +73,7 @@ mod tests {
 
         let printed = hyprland(dir.path(), false).unwrap();
         assert!(printed.text.contains("sdich selection"));
-        assert!(printed.text.contains("sdich-(popup|icon)"));
+        assert!(printed.text.contains("sdich-(popup|icon|tip)"));
         assert!(!dir.path().join(FILE).exists());
 
         let written = hyprland(dir.path(), true).unwrap();

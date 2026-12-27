@@ -34,8 +34,9 @@ impl std::fmt::Debug for Found {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct LocalServer {
+    pub provider: &'static str,
     pub name: &'static str,
-    pub base_url: String,
+    pub base_url: &'static str,
 }
 
 const ENV_FILES: &[&str] = &[
@@ -192,15 +193,17 @@ pub fn keys(home: &Path, environment: impl Iterator<Item = (String, String)>) ->
 
 /// Model servers listening on this machine. Only checks that the port is open.
 pub fn local_servers() -> Vec<LocalServer> {
-    [("Ollama", 11434), ("LM Studio", 1234)]
+    [("ollama", 11434), ("lmstudio", 1234)]
         .into_iter()
         .filter(|(_, port)| {
             let address = SocketAddr::from(([127, 0, 0, 1], *port));
             TcpStream::connect_timeout(&address, Duration::from_millis(150)).is_ok()
         })
-        .map(|(name, port)| LocalServer {
-            name,
-            base_url: format!("http://127.0.0.1:{port}/v1"),
+        .filter_map(|(id, _)| provider::preset(id))
+        .map(|preset| LocalServer {
+            provider: preset.id,
+            name: preset.name,
+            base_url: preset.base_url,
         })
         .collect()
 }

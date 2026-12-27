@@ -8,7 +8,8 @@ use std::process::{Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
+use sdich_core::config::Config;
 use sdich_core::ipc::{self, Request};
 use sdich_core::translator::Translator;
 use sdich_core::{detect, keystore, log::Log, ocr, paths, theme};
@@ -34,6 +35,8 @@ enum Cmd {
     Selection,
     /// Replace the selected text with its translation.
     Replace,
+    /// Turn smart editing on or off. Without a word it changes to the other one.
+    Smart { state: Option<Switch> },
     /// Open the window to type or paste text in.
     Input,
     /// Translate the text in a screen region or in an image file.
@@ -50,6 +53,9 @@ enum Cmd {
         /// Language code, for example en. Default: chosen automatically.
         #[arg(long)]
         to: Option<String>,
+        /// Edit the text as smart editing does, also when it is off in the settings.
+        #[arg(long)]
+        smart: bool,
     },
     /// Manage translation services and their keys. Without a subcommand it opens the window.
     Providers {
@@ -66,13 +72,23 @@ enum Cmd {
         command: Setup,
     },
     /// Start the daemon. The other commands do it on their own.
-    Start,
+    Start {
+        /// Start only when the settings say so. For the start of the desktop session.
+        #[arg(long)]
+        session: bool,
+    },
     /// Show what the daemon is doing.
     Status,
     /// Close the popup.
     Close,
     /// Stop the daemon.
     Quit,
+}
+
+#[derive(Clone, Copy, PartialEq, ValueEnum)]
+enum Switch {
+    On,
+    Off,
 }
 
 #[derive(Subcommand)]
@@ -142,13 +158,19 @@ fn run(command: Cmd) -> Result<Output> {
     match command {
         Cmd::Selection => ask(Request::Selection),
         Cmd::Replace => ask(Request::Replace),
+        Cmd::Smart { state } => {
+            let on = state.map(|state| state == Switch::On);
+            let data = ask(Request::Smart { on })?.data;
+            let word = if data["smart"] == true { "on" } else { "off" };
+            Ok(Output::new(format!("Smart editing is {word}"), data))
+        }
         Cmd::Input => ask(Request::Input),
         Cmd::Ocr { image: None, .. } => ask(Request::Ocr),
         Cmd::Ocr {
             image: Some(image),
             lang,
         } => read_image(image, lang),
-        Cmd::Translate { text, to } => translate(text, to),
+        Cmd::Translate { text, to, smart } => translate(text, to, smart),
         Cmd::Providers { command: None } => ask(Request::Providers),
         Cmd::Providers {
             command: Some(command),
@@ -169,7 +191,13 @@ fn run(command: Cmd) -> Result<Output> {
         Cmd::Setup {
             command: Setup::Hyprland { write },
         } => setup::hyprland(&paths::hypr_config_dir(), write),
-        Cmd::Start => {
+        Cmd::Start { session: true } if !Config::load(&paths::config_dir())?.autostart => {
+            Ok(Output::new(
+                "sdich does not start with the session. The settings can change that.",
+                json!({ "running": false }),
+            ))
+        }
+        Cmd::Start { .. } => {
             start_daemon()?;
             Ok(Output::new("sdich is running", json!({ "running": true })))
         }
@@ -244,7 +272,7 @@ fn translator() -> Result<Translator> {
     )
 }
 
-fn translate(words: Vec<String>, to: Option<String>) -> Result<Output> {
+fn translate(words: Vec<String>, to: Option<String>, smart: bool) -> Result<Output> {
     let text = if words.is_empty() {
         read_stdin("Type the text, then press Ctrl+D.")?
     } else {
@@ -253,7 +281,18 @@ fn translate(words: Vec<String>, to: Option<String>) -> Result<Output> {
     if text.trim().is_empty() {
         bail!("there is no text to translate");
     }
-    let done = translator()?.translate(&text, to.as_deref())?;
+    let translator = translator()?;
+    let done = if smart {
+        let into = translator.config().replace_into;
+        match translator.edit(&text, to.or(into).as_deref()) {
+            Err(error) if error.attempts.is_empty() => {
+                bail!("smart editing needs an AI provider that is on")
+            }
+            done => done?,
+        }
+    } else {
+        translator.translate(&text, to.as_deref())?
+    };
     Ok(Output::new(done.text.clone(), serde_json::to_value(done)?))
 }
 

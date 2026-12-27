@@ -12,6 +12,7 @@ use gpui_kit::component::{ActiveTheme as _, Disableable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use sdich_core::translator::Translator;
+use sdich_platform::hyprland::Hyprland;
 use serde_json::{Value, json};
 
 use crate::daemon::{self, Daemon};
@@ -19,6 +20,7 @@ use crate::popup::Phase;
 use crate::providers::ProvidersView;
 use crate::settings::SettingsView;
 use crate::style;
+use crate::text::{self, tr};
 
 /// How long typing must stop before the text is sent.
 const TYPING_PAUSE: Duration = Duration::from_millis(450);
@@ -33,11 +35,19 @@ pub enum Tab {
 impl Tab {
     const ALL: [Self; 3] = [Self::Translate, Self::Providers, Self::Settings];
 
-    fn name(self) -> &'static str {
+    fn id(self) -> &'static str {
         match self {
-            Self::Translate => "Translate",
-            Self::Providers => "Providers",
-            Self::Settings => "Settings",
+            Self::Translate => "translate",
+            Self::Providers => "providers",
+            Self::Settings => "settings",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Translate => tr("Translate", "Dịch"),
+            Self::Providers => tr("Providers", "Provider"),
+            Self::Settings => tr("Settings", "Cài đặt"),
         }
     }
 }
@@ -54,6 +64,10 @@ pub struct MainWindow {
     generation: u64,
     copied: bool,
     _typing: Subscription,
+}
+
+fn source_hint() -> &'static str {
+    tr("Type or paste text here", "Gõ hoặc dán chữ vào đây")
 }
 
 pub fn options(cx: &App) -> WindowOptions {
@@ -75,19 +89,20 @@ impl MainWindow {
     pub fn new(
         daemon: WeakEntity<Daemon>,
         translator: Arc<Translator>,
+        hyprland: Hyprland,
         tab: Tab,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let source =
-            cx.new(|cx| TextareaState::new(window, cx).placeholder("Type or paste text here"));
+        let source = cx.new(|cx| TextareaState::new(window, cx).placeholder(source_hint()));
         let typing = cx.subscribe_in(&source, window, |this, _, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::Change) {
                 this.translate(TYPING_PAUSE, cx);
             }
         });
         let providers = cx.new(|cx| ProvidersView::new(translator.clone(), window, cx));
-        let settings = cx.new(|cx| SettingsView::new(daemon, translator.clone(), window, cx));
+        let settings =
+            cx.new(|cx| SettingsView::new(daemon, translator.clone(), hyprland, window, cx));
         let mut this = Self {
             translator,
             tab,
@@ -118,7 +133,31 @@ impl MainWindow {
         cx.notify();
     }
 
-    pub fn set_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+    /// Follows the language of the interface. Other labels are read again with every frame.
+    pub fn relabel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.source.update(cx, |source, cx| {
+            source.set_placeholder(source_hint(), window, cx);
+        });
+        self.providers
+            .update(cx, |view, cx| view.relabel(window, cx));
+        self.settings
+            .update(cx, |view, cx| view.relabel(window, cx));
+    }
+
+    /// Shows a change of smart editing that was made outside the settings.
+    pub fn show_smart(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.settings.update(cx, |view, cx| view.show_smart(on, cx));
+    }
+
+    /// Translates `text` into `to`, or into the automatic language.
+    pub fn set_text(
+        &mut self,
+        text: String,
+        to: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.to = to;
         self.source
             .update(cx, |source, cx| source.set_value(text, window, cx));
         self.translate(Duration::ZERO, cx);
@@ -132,9 +171,9 @@ impl MainWindow {
             Some(Phase::Failed(reason)) => ("failed", reason.as_str()),
         };
         json!({
-            "tab": self.tab.name().to_lowercase(),
+            "tab": self.tab.id(),
             "providers": self.providers.read(cx).status(cx),
-            "settings": self.settings.read(cx).status(),
+            "settings": self.settings.read(cx).status(cx),
             "source": self.source.read(cx).value().as_ref(),
             "phase": phase,
             "text": text,
@@ -174,7 +213,7 @@ impl MainWindow {
                 if this.generation == generation {
                     this.result = Some(match result {
                         Ok(done) => Phase::Done(done),
-                        Err(error) => Phase::Failed(error.to_string()),
+                        Err(error) => Phase::Failed(text::exhausted(&error)),
                     });
                     cx.notify();
                 }
@@ -186,9 +225,8 @@ impl MainWindow {
     /// Puts the translation on the left and translates it back.
     fn swap(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(Phase::Done(done)) = &self.result {
-            let text = done.text.clone();
-            self.to = done.source.map(String::from);
-            self.set_text(text, window, cx);
+            let to = done.source.map(String::from);
+            self.set_text(done.text.clone(), to, window, cx);
         }
     }
 
@@ -207,7 +245,7 @@ impl MainWindow {
             .child(
                 TabBar::new("tabs")
                     .segmented()
-                    .children(Tab::ALL.map(Tab::name))
+                    .children(Tab::ALL.map(Tab::label))
                     .selected_index(self.tab as usize)
                     .on_click(cx.listener(|this, index: &usize, window, cx| {
                         this.show(Tab::ALL[*index], window, cx);
@@ -232,7 +270,7 @@ impl MainWindow {
         let result = match &self.result {
             None => result
                 .text_color(theme.muted_foreground)
-                .child("The translation appears here"),
+                .child(tr("The translation appears here", "Bản dịch hiện ở đây")),
             Some(Phase::Loading) => result
                 .flex()
                 .flex_col()
@@ -292,8 +330,8 @@ impl MainWindow {
                     )
                     .child(
                         Button::new("swap")
-                            .label("Swap")
-                            .tooltip("Translate the result back")
+                            .label(tr("Swap", "Đảo chiều"))
+                            .tooltip(tr("Translate the result back", "Dịch ngược bản dịch này"))
                             .disabled(done.is_none())
                             .on_click(cx.listener(|this, _, window, cx| this.swap(window, cx))),
                     )
@@ -301,9 +339,9 @@ impl MainWindow {
                         Button::new("copy")
                             .primary()
                             .label(if self.copied {
-                                "Copied"
+                                tr("Copied", "Đã chép")
                             } else {
-                                "Copy translation"
+                                tr("Copy translation", "Chép bản dịch")
                             })
                             .disabled(done.is_none())
                             .on_click(cx.listener(|this, _, _, cx| {

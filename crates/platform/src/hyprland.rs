@@ -17,6 +17,15 @@ pub struct Hyprland {
     socket: PathBuf,
 }
 
+/// A key and what it does.
+pub struct Bind {
+    /// Hyprland's bits: Shift 1, Ctrl 4, Alt 8, Super 64.
+    pub mods: u32,
+    pub key: String,
+    /// Empty when the config gives none.
+    pub description: String,
+}
+
 /// Presses Ctrl+V on the focused surface. The key goes down and up in two steps, like Omarchy's
 /// clipboard binding does: `send_shortcut` can leave the key stuck, and a virtual keyboard would
 /// add the SUPER key the user may still hold.
@@ -140,6 +149,21 @@ impl Hyprland {
         Ok(list.iter().filter_map(parse_monitor).collect())
     }
 
+    /// Every key that works outside a submap.
+    pub fn binds(&self) -> Result<Vec<Bind>> {
+        let value = self.json("binds")?;
+        let list = value.as_array().context("Hyprland gave no key binds")?;
+        Ok(list.iter().filter_map(parse_bind).collect())
+    }
+
+    /// Reads the config files of Hyprland again.
+    pub fn reload(&self) -> Result<()> {
+        match self.request("reload")?.trim() {
+            "ok" => Ok(()),
+            answer => bail!("Hyprland did not reload: {answer}"),
+        }
+    }
+
     /// `None` when no window has focus, for example on an empty workspace.
     pub fn active_window(&self) -> Result<Option<ActiveWindow>> {
         let value = self.json("activewindow")?;
@@ -204,6 +228,20 @@ impl Hyprland {
     }
 }
 
+fn parse_bind(value: &Value) -> Option<Bind> {
+    if value["submap"]
+        .as_str()
+        .is_some_and(|name| !name.is_empty())
+    {
+        return None;
+    }
+    Some(Bind {
+        mods: value["modmask"].as_u64()?.try_into().ok()?,
+        key: value["key"].as_str()?.into(),
+        description: value["description"].as_str().unwrap_or_default().into(),
+    })
+}
+
 fn parse_monitor(value: &Value) -> Option<Monitor> {
     let number = |name: &str| value[name].as_f64().map(|number| number as f32);
     let scale = number("scale")?;
@@ -224,6 +262,19 @@ fn parse_monitor(value: &Value) -> Option<Monitor> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bind_in_a_submap_is_left_out() {
+        let bind = |submap| {
+            let value = serde_json::json!({
+                "modmask": 68, "key": "E", "submap": submap, "description": "Emojis",
+            });
+            parse_bind(&value)
+        };
+        assert!(bind("resize").is_none());
+        let bind = bind("").unwrap();
+        assert_eq!((bind.mods, bind.key.as_str()), (68, "E"));
+    }
 
     #[test]
     fn monitor_size_is_in_logical_pixels() {

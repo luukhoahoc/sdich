@@ -56,6 +56,28 @@ pub fn place(pointer: Point, monitor: &Monitor, width: f32, wanted_height: f32) 
     }
 }
 
+/// Where a label of `width` and `height` goes: past `icon`, or before it when the screen ends.
+pub fn beside(
+    icon: &Placement,
+    icon_height: f32,
+    monitor: &Monitor,
+    width: f32,
+    height: f32,
+) -> Placement {
+    let past = icon.margin + icon_height + EDGE;
+    let margin = if past + height + EDGE <= monitor.height {
+        past
+    } else {
+        icon.margin - EDGE - height
+    };
+    Placement {
+        left: icon.left.min(monitor.width - width - EDGE).max(EDGE),
+        side: icon.side,
+        margin,
+        max_height: height,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -105,6 +127,27 @@ mod tests {
                 let dy = (top - y).abs().min((top + height - y).abs());
                 assert!(dx.hypot(dy) <= 24.0, "{x} {y} {at:?}");
             }
+        }
+    }
+
+    #[test]
+    fn a_label_stays_on_screen_and_off_the_icon() {
+        let monitor = monitor();
+        for (x, y) in [
+            (300.0, 300.0),
+            (1900.0, 1040.0),
+            (1900.0, 1079.0),
+            (5.0, 5.0),
+        ] {
+            let pointer = Point {
+                x: monitor.x + x,
+                y,
+            };
+            let icon = place(pointer, &monitor, 60.0, 28.0);
+            let label = beside(&icon, 28.0, &monitor, 200.0, 26.0);
+            assert!(label.left >= 0.0 && label.left + 200.0 <= monitor.width);
+            assert!(label.margin >= 0.0 && label.margin + 26.0 <= monitor.height);
+            assert!(label.margin >= icon.margin + 28.0 || label.margin + 26.0 <= icon.margin);
         }
     }
 

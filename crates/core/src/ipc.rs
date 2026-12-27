@@ -19,6 +19,10 @@ pub enum Request {
     Providers,
     /// Open the window on the settings tab.
     Settings,
+    /// Turn smart editing on or off. Without a value it changes to the other one.
+    Smart {
+        on: Option<bool>,
+    },
     /// Drag a region of the screen and translate the text in it.
     Ocr,
     /// Close the popup.

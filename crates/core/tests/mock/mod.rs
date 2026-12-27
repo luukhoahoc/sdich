@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 pub struct Seen {
     pub path: String,
     pub authorization: String,
+    pub token_saver: String,
     pub body: String,
 }
 
@@ -50,7 +51,8 @@ pub fn serve(answer: impl Fn(&Seen) -> Reply + Send + 'static) -> Mock {
                 continue;
             }
             let path = line.split(' ').nth(1).unwrap_or_default().to_string();
-            let (mut length, mut authorization) = (0, String::new());
+            let (mut length, mut authorization, mut token_saver) =
+                (0, String::new(), String::new());
             loop {
                 let mut header = String::new();
                 reader.read_line(&mut header).unwrap();
@@ -60,6 +62,7 @@ pub fn serve(answer: impl Fn(&Seen) -> Reply + Send + 'static) -> Mock {
                 match name.to_lowercase().as_str() {
                     "content-length" => length = value.trim().parse().unwrap(),
                     "authorization" => authorization = value.trim().into(),
+                    "x-9router-token-saver" => token_saver = value.trim().into(),
                     _ => {}
                 }
             }
@@ -68,6 +71,7 @@ pub fn serve(answer: impl Fn(&Seen) -> Reply + Send + 'static) -> Mock {
             let request = Seen {
                 path,
                 authorization,
+                token_saver,
                 body: String::from_utf8_lossy(&body).into(),
             };
             let reply = answer(&request);

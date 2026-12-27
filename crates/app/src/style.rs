@@ -1,11 +1,36 @@
 //! The Omarchy palette as GPUI colours, and the mark of the app.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
 
+use gpui_kit::assets::{Assets, icon_assets};
 use gpui_kit::component::{Theme, ThemeMode};
-use gpui_kit::{App, Hsla, Image, ImageFormat, Img, Rgba, Styled as _, img, px};
+use gpui_kit::{
+    App, AssetSource, Hsla, Image, ImageFormat, Img, Result, Rgba, SharedString, Styled as _, img,
+    px,
+};
 use sdich_core::theme::Palette;
+
+icon_assets!(Extra, [Pin]);
+
+/// The icons of the components, and the ones they do not bring.
+pub struct Icons;
+
+impl AssetSource for Icons {
+    fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        match Extra.load(path)? {
+            Some(icon) => Ok(Some(icon)),
+            None => Assets.load(path),
+        }
+    }
+
+    fn list(&self, path: &str) -> Result<Vec<SharedString>> {
+        let mut icons = Assets.list(path)?;
+        icons.extend(Extra.list(path)?);
+        Ok(icons)
+    }
+}
 
 const MARK: &str = include_str!("../../../assets/sdich-small.svg");
 static MARKS: LazyLock<Mutex<HashMap<u32, Arc<Image>>>> = LazyLock::new(Mutex::default);
@@ -93,4 +118,17 @@ pub fn apply(palette: &Palette, cx: &mut App) {
         theme.tab_active_foreground = foreground;
         theme.scrollbar_thumb = border;
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AssetSource as _, Icons};
+
+    /// A missing icon is only an empty space on the screen.
+    #[test]
+    fn every_icon_in_the_code_is_in_the_binary() {
+        for path in ["icons/pin.svg", "icons/refresh-cw.svg", "icons/close.svg"] {
+            assert!(Icons.load(path).is_ok_and(|icon| icon.is_some()), "{path}");
+        }
+    }
 }

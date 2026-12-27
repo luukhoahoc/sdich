@@ -2,7 +2,7 @@
 # AC-13 without the hand: a stub answers for slurp, the rest is real (grim, tesseract, popup).
 source "$(dirname "$0")/lib.sh"
 sdich quit
-mkdir "$work/bin"
+mkdir -p "$work/bin"
 yad --title="sdich test image" --picture --size=orig --filename="$root/fixtures/ocr/en-paragraph.png" \
   --width=760 --height=300 --no-buttons >/dev/null 2>&1 &
 until_true 5 title_active "sdich test image" || fail "the image did not open"

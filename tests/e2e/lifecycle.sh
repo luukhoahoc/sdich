@@ -40,7 +40,7 @@ wtype "Text after."
 select_all "Text after."
 until_true 4 phase_is done || fail "no translation"
 until_true 2 test -n "$(popup_field note)" || sleep 0.5
-[ "$(popup_field note)" = "not pasted: selection changed" ] || fail "note: $(popup_field note)"
+[ "$(popup_field note)" = "Not pasted: the selection changed." ] || fail "note: $(popup_field note)"
 primary_is "Text after." || fail "the field changed"
 sdich close
 delay 0
@@ -48,7 +48,7 @@ pass "a changed selection is not overwritten"
 
 put --type image/png <"$root/fixtures/ocr/en-paragraph.png"
 sdich replace
-until_true 5 popup_gone || fail "not pasted: $(popup_field note)"
+until_true 5 popup_is replaced true || fail "not pasted: $(popup_field note)"
 wl-paste --type image/png 2>/dev/null | cmp - "$root/fixtures/ocr/en-paragraph.png" || fail "the image was lost"
 pass "an image in the clipboard survives a replacement"
 
@@ -84,6 +84,14 @@ sleep 0.3
 sdich status >/dev/null || fail "no daemon after a crash and two starts"
 [ "$(stat -c %a "$SDICH_SOCKET")" = 600 ] || fail "socket mode $(stat -c %a "$SDICH_SOCKET")"
 pass "the daemon survives restarts, a crash and a double start"
+
+sdich quit
+set_config autostart false
+sdich start --session >/dev/null
+if sdich status >/dev/null 2>&1; then fail "sdich started with the session"; fi
+sdich smart off >/dev/null
+sdich status >/dev/null || fail "a command did not start the daemon"
+pass "parity AC-20 the switch stops the start with the session, and a command still starts sdich"
 
 pkill -f "mock.py $port"
 printf 'The provider is down.' | put --primary

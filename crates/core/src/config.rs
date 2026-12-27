@@ -7,7 +7,43 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
+use crate::smart::{Keep, Smart};
+
 pub const FILE: &str = "config.toml";
+/// Languages kept at the top of the list in the popup.
+const RECENT: usize = 3;
+
+/// Language of the interface.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Ui {
+    Vi,
+    En,
+}
+
+impl Ui {
+    /// From the variables that set the language of messages, the strongest first.
+    fn of_system(variable: impl Fn(&str) -> Option<String>) -> Self {
+        let locale = ["LC_ALL", "LC_MESSAGES", "LANG"]
+            .into_iter()
+            .filter_map(variable)
+            .find(|value| !value.is_empty());
+        match locale {
+            Some(locale) if locale.starts_with("vi") => Self::Vi,
+            _ => Self::En,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Appearance {
+    /// The colours of the Omarchy theme.
+    #[default]
+    Omarchy,
+    Light,
+    Dark,
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -24,8 +60,29 @@ pub struct Config {
     pub terminals: Vec<String>,
     /// Shows an icon beside selected text. A click on it translates the text.
     pub icon: bool,
-    /// Window classes where the icon never shows.
+    /// Shows a second icon that replaces the selected text.
+    pub replace_icon: bool,
+    /// Window classes where no icon shows.
     pub icon_never_in: Vec<String>,
+    /// Width of an icon in pixels.
+    pub icon_size: u32,
+    /// Language a replaced text gets. `None` follows `target` and `second`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replace_into: Option<String>,
+    /// Languages picked in the popup, the last one first.
+    pub recent: Vec<String>,
+    /// Language of the interface. `None` follows the system.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub language: Option<Ui>,
+    pub appearance: Appearance,
+    /// Moves and fades parts of the interface.
+    pub motion: bool,
+    pub notifications: bool,
+    /// Starts with the desktop session.
+    pub autostart: bool,
+    /// What an AI provider must leave as it is.
+    pub keep: Keep,
+    pub smart: Smart,
     pub providers: BTreeMap<String, ProviderConfig>,
 }
 
@@ -64,7 +121,18 @@ impl Default for Config {
             .map(String::from)
             .to_vec(),
             icon: true,
+            replace_icon: true,
             icon_never_in: Vec::new(),
+            icon_size: 28,
+            replace_into: None,
+            recent: Vec::new(),
+            language: None,
+            appearance: Appearance::default(),
+            motion: true,
+            notifications: true,
+            autostart: true,
+            keep: Keep::default(),
+            smart: Smart::default(),
             providers: BTreeMap::new(),
         }
     }
@@ -75,7 +143,11 @@ impl Config {
         let path = dir.join(FILE);
         match std::fs::read_to_string(&path) {
             Ok(text) => {
-                toml::from_str(&text).with_context(|| format!("{} is not valid", path.display()))
+                let mut config: Self = toml::from_str(&text)
+                    .with_context(|| format!("{} is not valid", path.display()))?;
+                // An icon of 0 px cannot be clicked, and a huge one covers the screen.
+                config.icon_size = config.icon_size.clamp(20, 64);
+                Ok(config)
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
             Err(error) => Err(error).with_context(|| format!("cannot read {}", path.display())),
@@ -143,6 +215,18 @@ impl Config {
         }
     }
 
+    /// The chosen language of the interface, or the one of the system.
+    pub fn ui(&self) -> Ui {
+        self.language
+            .unwrap_or_else(|| Ui::of_system(|name| std::env::var(name).ok()))
+    }
+
+    pub fn remember_language(&mut self, code: &str) {
+        self.recent.retain(|known| known != code);
+        self.recent.insert(0, code.into());
+        self.recent.truncate(RECENT);
+    }
+
     pub fn use_first(&mut self, provider: &str) {
         self.disable(provider);
         self.chain.insert(0, provider.into());
@@ -165,8 +249,43 @@ mod tests {
         assert_eq!(config.chain, ["google", "groq"]);
         config.use_first("groq");
         assert_eq!(config.chain, ["groq", "google"]);
+        config.replace_into = Some("en".into());
+        config.language = Some(Ui::Vi);
+        config.smart.set_prompt("Only fix typos.");
         config.save(dir.path()).unwrap();
         assert_eq!(Config::load(dir.path()).unwrap(), config);
+    }
+
+    #[test]
+    fn config_keeps_the_icon_usable() {
+        for (written, used) in [(0, 20), (34, 34), (100_000, 64)] {
+            let dir = tempfile::tempdir().unwrap();
+            std::fs::write(dir.path().join(FILE), format!("icon_size = {written}")).unwrap();
+            assert_eq!(Config::load(dir.path()).unwrap().icon_size, used);
+        }
+    }
+
+    #[test]
+    fn config_keeps_the_last_three_languages() {
+        let mut config = Config::default();
+        for code in ["ja", "ko", "ja", "fr", "de"] {
+            config.remember_language(code);
+        }
+        assert_eq!(config.recent, ["de", "fr", "ja"]);
+    }
+
+    #[test]
+    fn config_takes_the_interface_language_from_the_system() {
+        let system = |all: &'static str, lang: &'static str| {
+            Ui::of_system(move |name| match name {
+                "LC_ALL" => Some(all.into()),
+                "LANG" => Some(lang.into()),
+                _ => None,
+            })
+        };
+        assert_eq!(system("", "vi_VN.UTF-8"), Ui::Vi);
+        assert_eq!(system("en_US.UTF-8", "vi_VN.UTF-8"), Ui::En);
+        assert_eq!(Ui::of_system(|_| None), Ui::En);
     }
 
     #[test]
@@ -188,7 +307,10 @@ tail = "x9Qa"
 "#;
         std::fs::write(dir.path().join(FILE), old).unwrap();
         let config = Config::load(dir.path()).unwrap();
-        assert!(config.icon && config.icon_never_in.is_empty());
+        assert!(config.icon && config.replace_icon && config.icon_never_in.is_empty());
+        assert!(!config.smart.on && config.replace_into.is_none());
+        assert!(config.keep.lines && config.keep.links && config.keep.code);
+        assert!(config.autostart && config.appearance == Appearance::Omarchy);
         assert_eq!(config.chain, ["groq", "google"]);
         assert_eq!(config.providers["groq"].keys[0].tail, "x9Qa");
     }

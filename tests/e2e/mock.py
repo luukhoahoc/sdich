@@ -1,7 +1,8 @@
 """An OpenAI-compatible provider for the end-to-end tests.
 
 The argument after the port is a directory. The server reads these files there before each answer:
-`delay` (seconds), `models` (one name per line) and `models-status` (an HTTP status for the list).
+`delay` (seconds), `status` (an HTTP status for translations), `models` (one name per line) and
+`models-status` (an HTTP status for the list).
 It adds the model, the instructions and the text of each translation to `requests`.
 """
 
@@ -27,7 +28,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             entry = {"model": request["model"], "prompt": request["messages"][0]["content"], "text": source}
             log.write(json.dumps(entry) + "\n")
         time.sleep(float(read("delay", "0")))
-        self.answer({"choices": [{"message": {"content": f"[dịch] {source}"}}]})
+        self.answer({"choices": [{"message": {"content": f"[dịch] {source}"}}]}, int(read("status", "200")))
 
     def do_GET(self):
         names = read("models", "mock").split()

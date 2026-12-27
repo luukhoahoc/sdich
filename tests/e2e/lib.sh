@@ -9,9 +9,15 @@ port=$((20000 + RANDOM % 20000))
 workspace=95
 home_workspace=$(hyprctl activeworkspace -j | jq .id)
 export SDICH_CONFIG_DIR=$work/config SDICH_STATE_DIR=$work/state SDICH_SOCKET=$work/sdich.sock
+export SDICH_HYPR_DIR=$work/hypr
 export SDICH_THEME_DIR=${SDICH_THEME_DIR:-$work/theme}
-mkdir -p "$SDICH_CONFIG_DIR" "$SDICH_THEME_DIR"
+mkdir -p "$SDICH_CONFIG_DIR" "$SDICH_THEME_DIR" "$work/bin"
+# Keeps the messages of the tests off the desktop and in a file.
+printf '#!/bin/sh\nfor last; do :; done\necho "$last" >>"%s/notes"\n' "$work" >"$work/bin/notify-send"
+chmod +x "$work/bin/notify-send"
+export PATH=$work/bin:$PATH
 cat >"$SDICH_CONFIG_DIR/config.toml" <<TOML
+language = "en"
 chain = ["custom"]
 [providers.custom]
 base_url = "http://127.0.0.1:$port"
@@ -35,7 +41,7 @@ pointer() {
   dispatch "hl.dsp.cursor.move({ $origin })"
 }
 popup() { hyprctl layers -j | jq -c '[.. | objects | select(.namespace? == "sdich-popup")]'; }
-popup_field() { sdich status --json | jq -r ".popup.$1 // \"\""; }
+popup_field() { sdich status --json | jq -r ".popup.$1 | if . == null then \"\" else . end"; }
 
 # until_true SECONDS COMMAND...
 until_true() {
@@ -46,6 +52,12 @@ until_true() {
     sleep 0.02
   done
 }
+# Clicks at a position inside the popup. A negative one counts from the right or the bottom.
+click_popup() {
+  click $(popup | jq -r --argjson x "$1" --argjson y "$2" '.[0] |
+    "\(.x + $x + (if $x < 0 then .w else 0 end)) \(.y + $y + (if $y < 0 then .h else 0 end))"')
+}
+popup_is() { [ "$(popup_field "$1")" = "$2" ]; }
 icon() { hyprctl layers -j | jq -c '[.. | objects | select(.namespace? == "sdich-icon")]'; }
 icon_gone() { [ "$(icon)" = "[]" ]; }
 icon_there() { [ "$(icon)" != "[]" ]; }
@@ -98,6 +110,12 @@ select_all() {
   load_keys
   dispatch 'hl.dsp.send_shortcut({ mods = "CTRL", key = "A" })'
   until_true 3 primary_is "$1" || fail "the selection is '$(wl-paste -p -n 2>/dev/null)'"
+}
+# set_config NAME VALUE: changes a top-level setting by hand.
+set_config() {
+  local file=$SDICH_CONFIG_DIR/config.toml
+  { echo "$1 = $2"; grep -v "^$1 = " "$file"; } >"$work/new-config"
+  cp "$work/new-config" "$file"
 }
 # Makes the daemon read a config that was edited by hand.
 reload() {

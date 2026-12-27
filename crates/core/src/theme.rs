@@ -40,6 +40,26 @@ impl Default for Palette {
     }
 }
 
+impl Palette {
+    /// The built-in light colours. The default ones are dark.
+    pub fn light() -> Self {
+        Self {
+            mode: "light".into(),
+            accent: "#8a5a00".into(),
+            selection: "#dcdce6".into(),
+            muted: "#c4c4ce".into(),
+            background: "#fafafb".into(),
+            dark_background: "#ffffff".into(),
+            lighter_background: "#ececf1".into(),
+            foreground: "#24242b".into(),
+            dark_foreground: "#5c5c68".into(),
+            red: "#c0282f".into(),
+            yellow: "#8a5a00".into(),
+            green: "#2b7a1b".into(),
+        }
+    }
+}
+
 fn is_colour(value: &str) -> bool {
     value.len() == 7
         && value.starts_with('#')

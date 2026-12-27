@@ -1,27 +1,108 @@
 //! Languages and the automatic direction.
 
-/// Code and English name of every language offered in the interface.
-pub const LANGUAGES: &[(&str, &str)] = &[
-    ("vi", "Vietnamese"),
-    ("en", "English"),
-    ("zh", "Chinese (Simplified)"),
-    ("ja", "Japanese"),
-    ("ko", "Korean"),
-    ("fr", "French"),
-    ("de", "German"),
-    ("es", "Spanish"),
-    ("pt", "Portuguese"),
-    ("it", "Italian"),
-    ("ru", "Russian"),
-    ("th", "Thai"),
-    ("id", "Indonesian"),
+pub struct Language {
+    pub code: &'static str,
+    pub english: &'static str,
+    pub vietnamese: &'static str,
+}
+
+const fn language(code: &'static str, english: &'static str, vietnamese: &'static str) -> Language {
+    Language {
+        code,
+        english,
+        vietnamese,
+    }
+}
+
+/// Every language offered in the interface, the common ones first.
+pub static LANGUAGES: &[Language] = &[
+    language("vi", "Vietnamese", "Tiếng Việt"),
+    language("en", "English", "Tiếng Anh"),
+    language("zh", "Chinese (Simplified)", "Tiếng Trung (giản thể)"),
+    language("zh-TW", "Chinese (Traditional)", "Tiếng Trung (phồn thể)"),
+    language("ja", "Japanese", "Tiếng Nhật"),
+    language("ko", "Korean", "Tiếng Hàn"),
+    language("fr", "French", "Tiếng Pháp"),
+    language("de", "German", "Tiếng Đức"),
+    language("es", "Spanish", "Tiếng Tây Ban Nha"),
+    language("pt", "Portuguese", "Tiếng Bồ Đào Nha"),
+    language("it", "Italian", "Tiếng Ý"),
+    language("ru", "Russian", "Tiếng Nga"),
+    language("th", "Thai", "Tiếng Thái"),
+    language("id", "Indonesian", "Tiếng Indonesia"),
+    language("lo", "Lao", "Tiếng Lào"),
+    language("km", "Khmer", "Tiếng Khmer"),
+    language("my", "Burmese", "Tiếng Miến Điện"),
+    language("ms", "Malay", "Tiếng Mã Lai"),
+    language("tl", "Filipino", "Tiếng Philippines"),
+    language("ar", "Arabic", "Tiếng Ả Rập"),
+    language("hi", "Hindi", "Tiếng Hindi"),
+    language("bn", "Bengali", "Tiếng Bengal"),
+    language("ur", "Urdu", "Tiếng Urdu"),
+    language("fa", "Persian", "Tiếng Ba Tư"),
+    language("he", "Hebrew", "Tiếng Do Thái"),
+    language("tr", "Turkish", "Tiếng Thổ Nhĩ Kỳ"),
+    language("nl", "Dutch", "Tiếng Hà Lan"),
+    language("pl", "Polish", "Tiếng Ba Lan"),
+    language("uk", "Ukrainian", "Tiếng Ukraina"),
+    language("cs", "Czech", "Tiếng Séc"),
+    language("sk", "Slovak", "Tiếng Slovak"),
+    language("hu", "Hungarian", "Tiếng Hungary"),
+    language("ro", "Romanian", "Tiếng Romania"),
+    language("bg", "Bulgarian", "Tiếng Bulgaria"),
+    language("el", "Greek", "Tiếng Hy Lạp"),
+    language("sv", "Swedish", "Tiếng Thụy Điển"),
+    language("no", "Norwegian", "Tiếng Na Uy"),
+    language("da", "Danish", "Tiếng Đan Mạch"),
+    language("fi", "Finnish", "Tiếng Phần Lan"),
+    language("is", "Icelandic", "Tiếng Iceland"),
+    language("ga", "Irish", "Tiếng Ireland"),
+    language("et", "Estonian", "Tiếng Estonia"),
+    language("lv", "Latvian", "Tiếng Latvia"),
+    language("lt", "Lithuanian", "Tiếng Litva"),
+    language("ka", "Georgian", "Tiếng Gruzia"),
+    language("hy", "Armenian", "Tiếng Armenia"),
+    language("az", "Azerbaijani", "Tiếng Azerbaijan"),
+    language("uz", "Uzbek", "Tiếng Uzbek"),
+    language("mn", "Mongolian", "Tiếng Mông Cổ"),
+    language("sw", "Swahili", "Tiếng Swahili"),
+    language("ha", "Hausa", "Tiếng Hausa"),
+    language("yo", "Yoruba", "Tiếng Yoruba"),
+    language("ig", "Igbo", "Tiếng Igbo"),
+    language("ta", "Tamil", "Tiếng Tamil"),
+    language("te", "Telugu", "Tiếng Telugu"),
+    language("mr", "Marathi", "Tiếng Marathi"),
+    language("gu", "Gujarati", "Tiếng Gujarat"),
+    language("kn", "Kannada", "Tiếng Kannada"),
+    language("ml", "Malayalam", "Tiếng Malayalam"),
+    language("pa", "Punjabi", "Tiếng Punjab"),
+    language("or", "Odia", "Tiếng Odia"),
 ];
 
+/// The code of Google Translate.
+pub fn google_code(code: &str) -> &str {
+    if code == "zh" { "zh-CN" } else { code }
+}
+
+/// The code of DeepL, or `None` when it does not offer the language.
+pub fn deepl_code(code: &str) -> Option<String> {
+    Some(match code {
+        "en" => "EN-US".into(),
+        "pt" => "PT-BR".into(),
+        "zh" => "ZH-HANS".into(),
+        "zh-TW" => "ZH-HANT".into(),
+        "no" => "NB".into(),
+        "lo" | "km" | "yo" | "kn" | "or" => return None,
+        other => other.to_uppercase(),
+    })
+}
+
+/// The English name, which every AI model understands.
 pub fn name(code: &str) -> &str {
     LANGUAGES
         .iter()
-        .find(|(known, _)| *known == code)
-        .map_or(code, |(_, name)| name)
+        .find(|language| language.code == code)
+        .map_or(code, |language| language.english)
 }
 
 /// Whether a selection is worth offering a translation for. Numbers and symbols are not.
@@ -82,6 +163,21 @@ fn looks_vietnamese(text: &str) -> bool {
     mostly_marked || (marked > 0 && words.iter().all(|word| is_vietnamese_syllable(word)))
 }
 
+/// Whether a text the detector is unsure about is Vietnamese with a few English words, as in
+/// "mai tui gửi file nha". One Vietnamese name in an English sentence is not enough: a name starts
+/// with a capital letter.
+fn mixes_vietnamese(text: &str) -> bool {
+    let words = || {
+        text.split(|c: char| !c.is_alphabetic())
+            .filter(|word| word.starts_with(char::is_lowercase))
+    };
+    // French has some of the accents too, so one such word says too little.
+    let accented = words()
+        .filter(|word| word.chars().any(is_shared_accent) && is_vietnamese_syllable(word))
+        .count();
+    accented > 1 || words().any(|word| word.chars().any(is_vietnamese_letter))
+}
+
 /// Whether a word has the shape of one Vietnamese syllable: first consonant, vowels, last consonant.
 fn is_vietnamese_syllable(word: &str) -> bool {
     const FIRST: &[&str] = &[
@@ -106,6 +202,56 @@ fn is_vietnamese_syllable(word: &str) -> bool {
             .any(fits)
 }
 
+/// Common characters that exist only in traditional Chinese.
+fn is_traditional(letter: char) -> bool {
+    "們這個來時說國會對學發經過還後開關無與從東車門見長問間電話語讀書寫讓點為麼樣動"
+        .contains(letter)
+}
+
+fn rare(lang: whatlang::Lang) -> Option<&'static str> {
+    Some(match lang {
+        whatlang::Lang::Ara => "ar",
+        whatlang::Lang::Hin => "hi",
+        whatlang::Lang::Ben => "bn",
+        whatlang::Lang::Urd => "ur",
+        whatlang::Lang::Pes => "fa",
+        whatlang::Lang::Heb => "he",
+        whatlang::Lang::Tur => "tr",
+        whatlang::Lang::Nld => "nl",
+        whatlang::Lang::Pol => "pl",
+        whatlang::Lang::Ukr => "uk",
+        whatlang::Lang::Ces => "cs",
+        whatlang::Lang::Slk => "sk",
+        whatlang::Lang::Hun => "hu",
+        whatlang::Lang::Ron => "ro",
+        whatlang::Lang::Bul => "bg",
+        whatlang::Lang::Ell => "el",
+        whatlang::Lang::Swe => "sv",
+        whatlang::Lang::Nob => "no",
+        whatlang::Lang::Dan => "da",
+        whatlang::Lang::Fin => "fi",
+        whatlang::Lang::Est => "et",
+        whatlang::Lang::Lav => "lv",
+        whatlang::Lang::Lit => "lt",
+        whatlang::Lang::Kat => "ka",
+        whatlang::Lang::Hye => "hy",
+        whatlang::Lang::Aze => "az",
+        whatlang::Lang::Uzb => "uz",
+        whatlang::Lang::Tgl => "tl",
+        whatlang::Lang::Mya => "my",
+        whatlang::Lang::Khm => "km",
+        whatlang::Lang::Tam => "ta",
+        whatlang::Lang::Tel => "te",
+        whatlang::Lang::Mar => "mr",
+        whatlang::Lang::Guj => "gu",
+        whatlang::Lang::Kan => "kn",
+        whatlang::Lang::Mal => "ml",
+        whatlang::Lang::Pan => "pa",
+        whatlang::Lang::Ori => "or",
+        _ => return None,
+    })
+}
+
 /// Best guess of the language of `text`, as one of the codes in [`LANGUAGES`].
 pub fn detect(text: &str) -> Option<&'static str> {
     if looks_vietnamese(text) {
@@ -114,8 +260,9 @@ pub fn detect(text: &str) -> Option<&'static str> {
     let info = whatlang::detect(text)?;
     let code = match info.lang() {
         // The rules above know Vietnamese better than an unsure detector.
-        whatlang::Lang::Vie if info.is_reliable() => "vi",
+        whatlang::Lang::Vie if info.is_reliable() || mixes_vietnamese(text) => "vi",
         whatlang::Lang::Eng => "en",
+        whatlang::Lang::Cmn if text.contains(is_traditional) => "zh-TW",
         whatlang::Lang::Cmn => "zh",
         whatlang::Lang::Jpn => "ja",
         whatlang::Lang::Kor => "ko",
@@ -127,6 +274,16 @@ pub fn detect(text: &str) -> Option<&'static str> {
         whatlang::Lang::Rus => "ru",
         whatlang::Lang::Tha => "th",
         whatlang::Lang::Ind => "id",
+        // Many languages share these two scripts, so a short text says too little.
+        other
+            if info.is_reliable()
+                || !matches!(
+                    info.script(),
+                    whatlang::Script::Latin | whatlang::Script::Cyrillic
+                ) =>
+        {
+            rare(other)?
+        }
         _ => return None,
     };
     // Short Latin text gives the detector too little to work with. Plain ASCII is then taken as
@@ -135,6 +292,18 @@ pub fn detect(text: &str) -> Option<&'static str> {
         return Some("en");
     }
     Some(code)
+}
+
+/// Whether `text` is in the language `code` beyond a guess. `detect` takes short plain text for
+/// English, which is also what "Merci beaucoup" and Vietnamese without accents look like.
+pub fn is_surely(text: &str, code: &str) -> bool {
+    let is_clear = |info: whatlang::Info| {
+        let script = info.script();
+        info.is_reliable()
+            || !matches!(script, whatlang::Script::Latin | whatlang::Script::Cyrillic)
+    };
+    detect(text) == Some(code)
+        && (looks_vietnamese(text) || whatlang::detect(text).is_some_and(is_clear))
 }
 
 /// Text already in the target language goes to the second one, everything else to the target.
@@ -149,6 +318,26 @@ pub fn direction<'a>(text: &str, target: &'a str, second: &'a str) -> &'a str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vietnamese_mixed_with_english_words_is_vietnamese() {
+        for text in [
+            "mai tui gửi file nha",
+            "update giúp tui cái config nhé",
+            "tui push code rồi nha",
+            "họp lúc 3h nha team",
+        ] {
+            assert_eq!(detect(text), Some("vi"), "{text}");
+        }
+        for text in [
+            "Ask Hương to send the file",
+            "Send it to Tuấn",
+            "I met Nguyễn in the main hall",
+            "The phở here is good",
+        ] {
+            assert_ne!(detect(text), Some("vi"), "{text}");
+        }
+    }
 
     #[test]
     fn numbers_symbols_and_single_letters_are_not_translatable() {
@@ -189,6 +378,30 @@ mod tests {
         ];
         for text in other {
             assert_eq!(direction(text, "vi", "en"), "vi", "{text}");
+        }
+    }
+
+    #[test]
+    fn languages_have_unique_codes_and_a_code_for_each_service() {
+        assert_eq!(LANGUAGES.len(), 61);
+        let codes: std::collections::HashSet<_> = LANGUAGES.iter().map(|l| l.code).collect();
+        assert_eq!(codes.len(), 61);
+        assert!(LANGUAGES.iter().all(|l| !google_code(l.code).is_empty()));
+        assert_eq!(google_code("zh"), "zh-CN");
+        assert_eq!(deepl_code("no").as_deref(), Some("NB"));
+        assert_eq!(deepl_code("km"), None);
+    }
+
+    #[test]
+    fn languages_are_told_apart() {
+        for (text, code) in [
+            ("這個週末我們去看電影吧", "zh-TW"),
+            ("你好，世界，今天天气很好", "zh"),
+            ("Сьогодні чудова погода, ходімо гуляти до парку разом", "uk"),
+            ("สวัสดีครับ วันนี้อากาศดีมาก", "th"),
+            ("مرحبا، كيف حالك اليوم؟ الطقس جميل جدا", "ar"),
+        ] {
+            assert_eq!(detect(text), Some(code), "{text}");
         }
     }
 

@@ -6,9 +6,11 @@ models_are() { [ "$(field models)" = "$1" ]; }
 chosen_is() { [ "$(field chosen)" = "$1" ]; }
 saved() { sed -n 's/^model = "\(.*\)"$/\1/p' "$SDICH_CONFIG_DIR/config.toml"; }
 saved_is() { [ "$(saved)" = "$1" ]; }
-form() { click_window 731 293; } # opens or closes the form of the first provider
+# The box with the keys found on this machine pushes the providers down.
+at() { click_window "$1" $(($2 + 32 * ($(field found) - 3))); }
+form() { at 731 293; } # opens or closes the form of the first provider
 choose_model() { # types in the search field of the list and takes the first match
-  click_window 453 388
+  at 453 388
   sleep 0.4
   type_text "$1"
   sleep 0.4
@@ -47,10 +49,10 @@ none | loading | ready) fail "a broken list is shown as '$(field models)'" ;;
 esac
 pass "AC-11 the reason is shown: $(field models)"
 shot failed
-click_window 440 388
+at 440 388
 type_text "typed-by-hand"
 sleep 0.2
-click_window 779 388
+at 779 388
 until_true 2 saved_is typed-by-hand || fail "the config has '$(saved)'"
 [ "$(request_for "With the typed model" model)" = typed-by-hand ] || fail "another model was used: $(requests)"
 pass "AC-11 a typed model name is saved and used"

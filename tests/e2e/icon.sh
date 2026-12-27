@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# select-icon AC-1 to AC-8: the icon beside a selection. Needs hypruse and socat.
+# The icons beside a selection: select-icon AC-1 to AC-8, foxtran-parity AC-1 to AC-3 and AC-22.
+# Needs hypruse and socat.
 source "$(dirname "$0")/lib.sh"
 text="An idle window draws nothing."
 daemon=$(sdich status --json | jq .pid)
@@ -12,6 +13,20 @@ ticks() { # CPU ticks of the daemon and its children
     sum=$((sum + $(awk '{ print $14 + $15 }' "/proc/$pid/stat")))
   done
   echo "$sum"
+}
+click_icon() { # read or replace, when both show
+  local x=14
+  [ "$1" = read ] || x=46
+  click $(icon | jq -r --argjson x "$x" '.[0] | "\(.x + $x) \(.y + 14)"')
+}
+tip() { hyprctl layers -j | jq -c '[.. | objects | select(.namespace? == "sdich-tip")]'; }
+tip_there() { [ "$(tip)" != "[]" ]; }
+tip_gone() { [ "$(tip)" = "[]" ]; }
+icon_width() { [ "$(icon | jq '.[0].w')" = "$1" ]; }
+setting() { # changes a line of the config, or adds it
+  sed -i "/^$1 = /d" "$SDICH_CONFIG_DIR/config.toml"
+  sed -i "1i $1 = $2" "$SDICH_CONFIG_DIR/config.toml"
+  reload
 }
 choose() { printf '%s' "$1" | wl-copy --primary "${@:2}"; }
 no_icon() { ! until_true 1 icon_there || fail "an icon for $1"; }
@@ -45,8 +60,10 @@ pass "AC-1 the icon opened $took ms after a mouse selection and the focus stayed
 [ -z "$(requests)" ] || fail "a request before the click: $(requests)"
 [ ! -s "$SDICH_STATE_DIR/sdich.log" ] || fail "a log line before the click"
 pass "AC-4 no request and no log line before the click"
+[ "$(icon | jq '.[0].w')" = 60 ] || fail "not two icons: $(icon)"
+pass "parity AC-1 both icons show side by side"
 [ -z "${SHOT:-}" ] || grim "$SHOT-icon.png"
-click $(icon | jq -r '.[0] | "\(.x + 14) \(.y + 14)"')
+click_icon read
 until_true 3 phase_is done || fail "no translation after the click: $(sdich status --json)"
 [ "$(popup_field source)" = "$chosen" ] || fail "translated '$(popup_field source)', not '$chosen'"
 until_true 1 icon_gone || fail "the icon stayed beside the popup"
@@ -139,12 +156,82 @@ kill -9 "$old"
 until_true 5 watcher_runs || fail "the watcher did not start again"
 [ "$(watcher)" != "$old" ] || fail "the watcher was not killed"
 pass "AC-8 a killed watcher starts again"
-sed -i '1i icon = false' "$SDICH_CONFIG_DIR/config.toml"
-reload
-until_true 2 watcher_stopped || fail "a watcher runs while the icon is off"
-pass "AC-7 no watcher runs while the icon is off"
-sed -i 1d "$SDICH_CONFIG_DIR/config.toml"
-reload
+sdich quit
+until_true 3 test ! -e "/proc/$daemon"
+sdich start >/dev/null
+daemon=$(sdich status --json | jq .pid)
+until_true 3 watcher_runs || fail "no watcher after a restart"
+sleep 1.5
+
+field="xin chào mọi người"
+editor paste "$field"
+window=$(active)
+select_all "$field"
+until_true 2 icon_there || fail "no icon for the text field"
+read -r x y < <(icon | jq -r '.[0] | "\(.x + 46) \(.y + 14)"')
+dispatch "hl.dsp.cursor.move({ x = $x, y = $y })"
+until_true 2 tip_there || fail "no name for the icon under the pointer"
+[ "$(active)" = "$window" ] || fail "the name took the focus"
+shot tip
+sleep 4
+icon_there || fail "the icon left under the pointer"
+printf 'keep me' | wl-copy >/dev/null 2>&1
+delay 1.5
+click "$x" "$y"
+until_true 1 tip_gone || fail "the name stayed after the click"
+sleep 0.5
+icon_there || fail "the icon left before the text was replaced"
+shot busy
+until_true 5 popup_is replaced true || fail "not replaced: $(sdich status --json)"
+until_true 1 icon_gone || fail "the icon stayed after the replacement"
+shot replaced
+[ "$(wl-paste -n)" = "keep me" ] || fail "the clipboard became '$(wl-paste -n)'"
+[ "$(active)" = "$window" ] || fail "the replacement moved the focus"
+dispatch "hl.dsp.cursor.move({ x = 20, y = 20 })"
+start=$(date +%s%N)
+until_true 5 popup_gone || fail "the popup stayed after the replacement"
+load_keys
+dispatch 'hl.dsp.send_shortcut({ mods = "CTRL", key = "Return" })'
+until_true 3 test -s "$work/paste.out" || fail "yad gave no text"
+[ "$(cat "$work/paste.out")" = "[dịch] $field" ] || fail "the field holds '$(cat "$work/paste.out")'"
+pass "parity AC-2 the replace icon replaced exactly the selection and the clipboard stayed"
+delay 0
+
+dispatch "hl.dsp.focus({ window = \"title:^sdich test other\$\" })"
+until_true 2 title_active "sdich test other"
+setting replace_icon false
+icon_for "Only the first icon"
+until_true 1 icon_width 28 || fail "the replace icon is on: $(icon)"
+setting icon false
+until_true 2 watcher_stopped || fail "a watcher runs while both icons are off"
+sdich selection
+until_true 3 phase_is done || fail "the hotkey needs the icon"
+sdich close
+pass "parity AC-1 no watcher runs while both icons are off, and the hotkey works"
+setting replace_icon true
+until_true 2 watcher_runs || fail "no watcher for the replace icon"
+sleep 1.5
+icon_for "Only the second icon"
+until_true 1 icon_width 28 || fail "the read icon is on: $(icon)"
+setting icon true
+wl-copy --primary --clear
+until_true 1 icon_gone
+setting icon_size 40
+icon_for "Two large icons"
+until_true 1 icon_width 84 || fail "wrong size: $(icon)"
+setting icon_size 28
+pass "parity AC-1 each switch hides its own icon, and the size follows the setting"
+kitty --title "sdich test term" sh -c "cat >$work/term.out" >/dev/null 2>&1 &
+until_true 8 title_active "sdich test term" || fail "kitty did not open"
+sleep 0.5
+icon_for "Text in a terminal"
+until_true 1 icon_width 28 || fail "two icons in a terminal: $(icon)"
+click $(icon | jq -r '.[0] | "\(.x + 14) \(.y + 14)"')
+until_true 3 phase_is done || fail "the icon in a terminal is not the read icon"
+[ "$(popup_field replaced)" != true ] || fail "pasted into a terminal"
+[ ! -s "$work/term.out" ] || fail "text reached the terminal"
+sdich close
+pass "parity AC-3 a terminal gets only the read icon"
 until_true 2 watcher_runs || fail "no watcher after the icon was turned on"
 last=$(watcher)
 kill -9 "$daemon"

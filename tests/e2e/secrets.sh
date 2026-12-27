@@ -15,5 +15,11 @@ if secret-tool search --all service sdich 2>&1 | grep -q "sdich-e2e-"; then fail
 if grep -rq "$key" "$SDICH_CONFIG_DIR" "$SDICH_STATE_DIR" <(echo "$output$removed"); then fail "the key leaked"; fi
 pass "AC-20 the key was only in the keyring, and is deleted again"
 [ -s "$SDICH_STATE_DIR/sdich.log" ] || fail "no log was written"
+sed -i 's/^\[smart\.prompts\]$/&\nproofread = "SENTINEL-PROMPT"/' "$SDICH_CONFIG_DIR/config.toml"
+grep -q SENTINEL "$SDICH_CONFIG_DIR/config.toml" || fail "the config has no place for a prompt"
+reload
+sdich settings
+until_true 5 title_active sdich || fail "the settings did not open"
+if sdich status --json | grep -q SENTINEL; then fail "a prompt in the status"; fi
 if grep -rq SENTINEL "$SDICH_STATE_DIR"; then fail "text in the log"; fi
 pass "AC-22 the log has $(wc -l <"$SDICH_STATE_DIR/sdich.log") line(s) and no text"

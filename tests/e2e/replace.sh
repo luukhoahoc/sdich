@@ -15,11 +15,14 @@ editor one "$text"
 select_all "$text"
 printf 'keep me' | wl-copy >/dev/null 2>&1
 sdich replace
-until_true 5 popup_gone || fail "not pasted: $(popup_field note)"
+until_true 5 popup_is replaced true || fail "not pasted: $(sdich status --json)"
 [ "$(wl-paste -n)" = "keep me" ] || fail "the clipboard became '$(wl-paste -n)'"
 got=$(finish one)
 [ "$got" = "[dịch] $text" ] || fail "the field holds '$got'"
 pass "AC-7 exactly the selection was replaced, no Enter, clipboard kept"
+# The focus moved the pointer into the window, where the popup may be.
+pointer 20 20
+until_true 5 popup_gone || fail "the popup stayed after the replacement"
 
 # Not the text of the first case: that answer is cached and comes without the delay.
 text="hẹn gặp lại bạn"
@@ -30,7 +33,7 @@ sdich replace
 editor other "another window"
 until_true 5 phase_is done || fail "no translation"
 sleep 0.5
-[ "$(popup_field note)" = "not pasted: window changed" ] || fail "note: $(popup_field note)"
+[ "$(popup_field note)" = "Not pasted: you moved to another window." ] || fail "note: $(popup_field note)"
 [ "$(finish two)" = "$text" ] || fail "the first window changed"
 [ "$(finish other)" = "another window" ] || fail "the second window changed"
 pass "AC-8 nothing was pasted after the focus moved"
@@ -45,6 +48,6 @@ printf 'xin chào' | wl-copy --primary >/dev/null 2>&1
 sdich replace
 until_true 5 phase_is done || fail "no popup for the terminal"
 sleep 0.5
-[ "$(popup_field note)" = "not pasted: terminal" ] || fail "note: $(popup_field note)"
+[ "$(popup_field note)" = "Not pasted: this is a terminal." ] || fail "note: $(popup_field note)"
 [ ! -s "$work/term.out" ] || fail "text reached the terminal"
 pass "AC-9 a terminal gets the popup and no paste"

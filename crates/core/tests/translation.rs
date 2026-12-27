@@ -8,7 +8,7 @@ use sdich_core::keystore::SessionStore;
 use sdich_core::log::Log;
 use sdich_core::pool::KeyState;
 use sdich_core::provider::Failure;
-use sdich_core::translator::Translator;
+use sdich_core::translator::{Blocked, Reason, Translator};
 
 fn open(dir: &Path, chain: &[&str], urls: &[(&str, &str)], model: Option<&str>) -> Translator {
     let mut config = Config {
@@ -116,14 +116,14 @@ fn chain_goes_to_the_next_provider_and_lists_every_reason() {
     let reasons: Vec<_> = error
         .attempts
         .iter()
-        .map(|attempt| (attempt.provider.as_str(), attempt.reason.as_str()))
+        .map(|attempt| (attempt.provider.as_str(), attempt.reason.to_string()))
         .collect();
     assert_eq!(
         reasons,
         [
-            ("Cerebras", "no key"),
-            ("Groq", "key …er-1 rate limited (429)"),
-            ("Mistral", "key …um-1 invalid key (401)"),
+            ("Cerebras", "no key".into()),
+            ("Groq", "key …er-1 rate limited (429)".into()),
+            ("Mistral", "key …um-1 invalid key (401)".into()),
         ]
     );
 }
@@ -224,4 +224,229 @@ fn a_change_keeps_what_another_program_wrote_to_the_config() {
     assert!(translator.update(|config| config.icon = true).is_err());
     let text = std::fs::read_to_string(dir.path().join("config.toml")).unwrap();
     assert_eq!(text, "not toml [");
+}
+
+fn closed_port() -> String {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    format!("http://{}", listener.local_addr().unwrap())
+}
+
+#[test]
+fn a_silent_provider_rests_until_a_retry() {
+    let good = serve(|_| chat("Xin chào"));
+    for failing in [None, Some(500)] {
+        let bad = serve(move |_| reply(failing.unwrap_or(200), "{}"));
+        let url = if failing.is_some() {
+            bad.url.clone()
+        } else {
+            closed_port()
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let urls = [("ollama", url.as_str()), ("custom", &good.url)];
+        let translator = open(dir.path(), &["ollama", "custom"], &urls, Some("mock"));
+        let first = translator.translate("One", None).unwrap();
+        assert!(matches!(first.skipped[0].reason, Reason::Failed { .. }));
+
+        // Also after a change of the settings.
+        translator.update(|config| config.motion = false).unwrap();
+        let second = translator.translate("Two", None).unwrap();
+        assert_eq!(second.provider, "custom");
+        assert_eq!(second.skipped[0].provider, "Ollama");
+        assert!(matches!(
+            second.skipped[0].reason,
+            Reason::Resting { seconds: 55..=60 }
+        ));
+        let asked = usize::from(failing.is_some());
+        assert_eq!(bad.seen.lock().unwrap().len(), asked);
+
+        translator.wake();
+        let third = translator.translate("Three", None).unwrap();
+        assert!(matches!(third.skipped[0].reason, Reason::Failed { .. }));
+        assert_eq!(bad.seen.lock().unwrap().len(), asked * 2);
+    }
+}
+
+#[test]
+fn resting_providers_are_asked_when_nobody_else_is_left() {
+    let healthy = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let switch = healthy.clone();
+    let mock = serve(move |_| {
+        if switch.load(std::sync::atomic::Ordering::SeqCst) {
+            chat("Xin chào")
+        } else {
+            reply(503, "{}")
+        }
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let urls = [("custom", mock.url.as_str())];
+    let translator = open(dir.path(), &["custom"], &urls, Some("mock"));
+    let error = translator.translate("One", None).unwrap_err();
+    assert_eq!(error.attempts.len(), 1);
+    healthy.store(true, std::sync::atomic::Ordering::SeqCst);
+    let done = translator.translate("Two", None).unwrap();
+    assert!(
+        done.skipped.is_empty(),
+        "it answered, so nothing was skipped"
+    );
+}
+
+#[test]
+fn smart_editing_asks_only_ai_and_never_pastes_a_plain_translation() {
+    let google = serve(|_| reply(200, r#"[[["Bản dịch thường","x"]]]"#));
+    let ai = serve(|_| chat("Edited text"));
+    let dir = tempfile::tempdir().unwrap();
+    let urls = [("google", google.url.as_str()), ("custom", &ai.url)];
+    let translator = open(dir.path(), &["google", "custom"], &urls, Some("mock"));
+
+    let plain = translator.replacement("Good morning everyone").unwrap();
+    assert_eq!(
+        (plain.translation.provider.as_str(), &plain.blocked),
+        ("google", &None)
+    );
+
+    translator
+        .update(|config| {
+            config.smart.on = true;
+            config.smart.set_prompt("PROMPT-MARK");
+            config.replace_into = Some("en".into());
+        })
+        .unwrap();
+    let edited = translator.replacement("good morning evryone").unwrap();
+    assert_eq!(
+        (edited.translation.text.as_str(), &edited.blocked),
+        ("Edited text", &None)
+    );
+    assert_eq!(edited.translation.target, "en");
+    {
+        let seen = ai.seen.lock().unwrap();
+        assert!(seen[0].body.contains("PROMPT-MARK") && seen[0].body.contains("English"));
+        assert_eq!(google.seen.lock().unwrap().len(), 1);
+    }
+
+    translator
+        .update(|config| config.disable("custom"))
+        .unwrap();
+    let fallback = translator.replacement("good morning evryone").unwrap();
+    assert_eq!(fallback.translation.text, "Bản dịch thường");
+    assert!(matches!(fallback.blocked, Some(Blocked::NotEdited(_))));
+}
+
+#[test]
+fn only_text_already_in_the_language_to_replace_into_is_not_pasted() {
+    // Like the real service, it gives English back unchanged when asked for English.
+    let google = serve(|request| {
+        let asked = format!("{} {}", request.path, request.body);
+        let text = match (asked.contains("tl=en"), asked.contains("everyone")) {
+            (true, true) => "Good morning everyone",
+            (true, false) => "Thanks a lot",
+            (false, _) => "Chào buổi sáng",
+        };
+        reply(200, format!(r#"[[["{text}","x"]]]"#))
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let translator = open(dir.path(), &["google"], &[("google", &google.url)], None);
+    translator
+        .update(|config| config.replace_into = Some("en".into()))
+        .unwrap();
+    let same = translator.replacement("Good morning everyone").unwrap();
+    assert_eq!(same.blocked, Some(Blocked::Unchanged), "a short text");
+    assert_eq!(same.translation.target, "vi", "still worth reading");
+    // The detector guesses English for the last two.
+    for text in [
+        "chào buổi sáng",
+        "Merci beaucoup",
+        "toi dang di lam ve roi an com",
+    ] {
+        let other = translator.replacement(text).unwrap();
+        let translation = (other.translation.text.as_str(), other.blocked);
+        assert_eq!(translation, ("Thanks a lot", None), "{text}");
+        assert_eq!(other.translation.target, "en");
+    }
+}
+
+#[test]
+fn text_surely_in_the_language_to_replace_into_is_named() {
+    let google = serve(|_| reply(200, r#"[[["other","x"]]]"#));
+    let dir = tempfile::tempdir().unwrap();
+    let translator = open(dir.path(), &["google"], &[("google", &google.url)], None);
+    let texts = [
+        (
+            "en",
+            "The meeting moved to Friday because half of the team is travelling this week.",
+        ),
+        ("vi", "xin chào mọi người"),
+        ("ja", "明日の会議は中止になりました"),
+        ("zh", "明天的会议取消了"),
+        (
+            "ru",
+            "Спасибо большое за помощь, всё работает отлично, я очень рад это слышать.",
+        ),
+    ];
+    for (into, _) in texts {
+        translator
+            .update(|config| config.replace_into = Some(into.into()))
+            .unwrap();
+        for (code, text) in texts {
+            let expected = (code == into).then(|| Blocked::AlreadyIn(into.into()));
+            let done = translator.replacement(text).unwrap();
+            assert_eq!(done.blocked, expected, "{text} into {into}");
+        }
+    }
+    // The automatic language never blocks.
+    translator
+        .update(|config| config.replace_into = None)
+        .unwrap();
+    for (_, text) in texts {
+        assert_eq!(
+            translator.replacement(text).unwrap().blocked,
+            None,
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn an_unchanged_text_survives_a_failed_second_translation() {
+    // Gives the text back when asked for English, and has no answer for the other direction.
+    let google = serve(|request| {
+        let asked = format!("{} {}", request.path, request.body);
+        if asked.contains("tl=en") {
+            reply(200, r#"[[["Merci beaucoup","x"]]]"#)
+        } else {
+            reply(500, "")
+        }
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let translator = open(dir.path(), &["google"], &[("google", &google.url)], None);
+    translator
+        .update(|config| config.replace_into = Some("en".into()))
+        .unwrap();
+    let kept = translator.replacement(" Merci beaucoup\n").unwrap();
+    assert_eq!(kept.translation.text, "Merci beaucoup");
+    // French is not "already in English", so the reason does not name a language.
+    assert_eq!(serde_json::to_value(&kept.blocked).unwrap(), "unchanged");
+}
+
+#[test]
+fn a_language_deepl_lacks_goes_to_the_next_provider() {
+    let deepl = serve(|_| reply(200, r#"{"translations":[{"text":"no"}]}"#));
+    let google = serve(|_| reply(200, r#"[[["ជំរាបសួរ","x"]]]"#));
+    let dir = tempfile::tempdir().unwrap();
+    let urls = [("deepl", deepl.url.as_str()), ("google", &google.url)];
+    let translator = open(dir.path(), &["deepl", "google"], &urls, None);
+    translator.add_key("deepl", "deepl-key-0000:fx").unwrap();
+    let done = translator.translate("Hello", Some("km")).unwrap();
+    assert_eq!(done.provider, "google");
+    assert!(deepl.seen.lock().unwrap().is_empty());
+}
+
+#[test]
+fn only_9router_is_told_to_leave_its_token_saver_off() {
+    for (provider, expected) in [("9router", "off"), ("custom", "")] {
+        let mock = serve(|_| chat("Xin chào"));
+        let dir = tempfile::tempdir().unwrap();
+        let translator = open(dir.path(), &[provider], &[(provider, &mock.url)], Some("m"));
+        translator.translate("Hello", None).unwrap();
+        assert_eq!(mock.seen.lock().unwrap()[0].token_saver, expected);
+    }
 }

@@ -10,6 +10,7 @@ pub mod ocr;
 pub mod paths;
 pub mod pool;
 pub mod provider;
+pub mod smart;
 pub mod theme;
 pub mod translator;
 

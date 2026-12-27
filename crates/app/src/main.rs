@@ -5,6 +5,10 @@ mod choice;
 #[cfg(target_os = "linux")]
 mod daemon;
 #[cfg(target_os = "linux")]
+mod hotkeys;
+#[cfg(target_os = "linux")]
+mod hotkeys_view;
+#[cfg(target_os = "linux")]
 mod icon;
 #[cfg(target_os = "linux")]
 mod popup;
@@ -16,6 +20,10 @@ mod server;
 mod settings;
 #[cfg(target_os = "linux")]
 mod style;
+#[cfg(target_os = "linux")]
+mod text;
+#[cfg(target_os = "linux")]
+mod tray;
 #[cfg(target_os = "linux")]
 mod window;
 
@@ -39,7 +47,7 @@ fn main() -> anyhow::Result<()> {
     let (sender, receiver) = async_channel::unbounded();
 
     gpui_kit::application()
-        .with_assets(gpui_kit::assets::Assets)
+        .with_assets(style::Icons)
         // The process waits for hotkeys without any window.
         .with_quit_mode(QuitMode::Explicit)
         .run(move |cx| {

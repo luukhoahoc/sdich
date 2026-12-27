@@ -19,17 +19,6 @@ pub enum Refusal {
     SelectionChanged,
 }
 
-impl Refusal {
-    pub fn reason(self) -> &'static str {
-        match self {
-            Self::Terminal => "not pasted: terminal",
-            Self::NoWindow => "not pasted: no window has focus",
-            Self::WindowChanged => "not pasted: window changed",
-            Self::SelectionChanged => "not pasted: selection changed",
-        }
-    }
-}
-
 /// The selection is trimmed for the translator; its outer spaces go back around the result.
 pub fn keep_outer_space(selected: &str, translated: &str) -> String {
     let start = selected.len() - selected.trim_start().len();
