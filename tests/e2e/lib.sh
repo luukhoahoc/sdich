@@ -137,5 +137,6 @@ trap 'echo "FAIL: line $LINENO: $BASH_COMMAND" >&2' ERR
 
 delay 0
 python3 "$root/tests/e2e/mock.py" "$port" "$work" &
+until_true 10 eval '(: <"/dev/tcp/127.0.0.1/$port") 2>/dev/null' || { echo "the mock did not start" >&2; exit 1; }
 dispatch "hl.dsp.focus({ workspace = $workspace })"
 sdich start >/dev/null
