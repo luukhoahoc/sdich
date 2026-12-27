@@ -98,7 +98,9 @@ def area(window):
 
 
 def move(x, y):
-    user32.SetCursorPos(int(x), int(y))
+    # As from a mouse, because Windows hides the pointer when only a program sets its place.
+    width, height = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+    user32.mouse_event(0x8001, round(x * 65536 / width + 0.5), round(y * 65536 / height + 0.5), 0, 0)
     time.sleep(0.03)
 
 
