@@ -1,0 +1,77 @@
+ProductName:		macOS
+ProductVersion:		26.7.3
+BuildVersion:		25G342
+started
+ok: permission: true
+== safari
+ok: read: attempt 1, 169 ms, Told("Xin chào các bạn")
+ok: read: attempt 2, 0 ms, Told("Xin chào các bạn")
+ok: read by copying: Copied("Xin chào các bạn")
+ok: clipboard after reading: Some("copied before, đã chép từ trước")
+ok: app in front after opening the popup: Some("com.apple.Safari")
+ok: popup got the click: true
+ok: app in front after the click: Some("com.apple.Safari")
+ok: the popup did not take the keyboard: false
+ok: the page never lost the focus: Some("0") -> Some("0")
+ok: clipboard after replacing: Some("copied before, đã chép từ trước")
+ok: replace: sdich-proof|Before. Hello, everyone. After.|0|0|
+ok: control: a plain popup takes the keyboard: clicked true
+ok: a password is not read or copied: Password, clipboard 5 -> 5
+== chrome
+no window yet, attempt 1. In front: Some("com.apple.finder"), ""
+no window yet, attempt 2. In front: Some("com.google.Chrome"), ""
+ok: read: attempt 1, 235 ms, Copied("Xin chào các bạn")
+ok: read: attempt 2, 125 ms, Copied("Xin chào các bạn")
+ok: read by copying: Copied("Xin chào các bạn")
+ok: clipboard after reading: Some("copied before, đã chép từ trước")
+ok: app in front after opening the popup: Some("com.google.Chrome")
+ok: popup got the click: true
+ok: app in front after the click: Some("com.google.Chrome")
+ok: the popup did not take the keyboard: false
+ok: the page never lost the focus: Some("0") -> Some("0")
+ok: clipboard after replacing: Some("copied before, đã chép từ trước")
+ok: replace: sdich-proof|Before. Hello, everyone. After.|0|0|
+ok: control: a plain popup takes the keyboard: clicked true
+ok: a password is not read or copied: Password, clipboard 14 -> 14
+== edge
+no window yet, attempt 1. In front: Some("com.apple.finder"), ""
+ok: read: attempt 1, 261 ms, Copied("Xin chào các bạn")
+ok: read: attempt 2, 121 ms, Copied("Xin chào các bạn")
+ok: read by copying: Copied("Xin chào các bạn")
+ok: clipboard after reading: Some("copied before, đã chép từ trước")
+ok: app in front after opening the popup: Some("com.microsoft.edgemac")
+ok: popup got the click: true
+ok: app in front after the click: Some("com.microsoft.edgemac")
+ok: the popup did not take the keyboard: false
+ok: the page never lost the focus: Some("0") -> Some("0")
+ok: clipboard after replacing: Some("copied before, đã chép từ trước")
+ok: replace: sdich-proof|Before. Hello, everyone. After.|0|0|
+ok: control: a plain popup takes the keyboard: clicked true
+ok: a password is not read or copied: Password, clipboard 23 -> 23
+== firefox
+ok: read: attempt 1, 592 ms, Copied("Xin chào các bạn")
+ok: read: attempt 2, 482 ms, Copied("Xin chào các bạn")
+ok: read by copying: Copied("Xin chào các bạn")
+ok: clipboard after reading: Some("copied before, đã chép từ trước")
+ok: app in front after opening the popup: Some("org.mozilla.firefox")
+ok: popup got the click: true
+ok: app in front after the click: Some("org.mozilla.firefox")
+ok: the popup did not take the keyboard: false
+ok: the page never lost the focus: Some("0") -> Some("0")
+ok: clipboard after replacing: Some("copied before, đã chép từ trước")
+ok: replace: sdich-proof|Before. Hello, everyone. After.|0|0|
+ok: control: a plain popup takes the keyboard: clicked true
+ok: a password is not read or copied: Password, clipboard 32 -> 32
+== textedit
+no window yet, attempt 1. In front: Some("com.apple.finder"), ""
+no window yet, attempt 2. In front: Some("com.apple.TextEdit"), ""
+no window yet, attempt 3. In front: Some("com.apple.TextEdit"), ""
+FAIL: textedit: no window. In front: Some("com.apple.TextEdit"), title ""
+== by hand
+no window yet, attempt 1. In front: Some("com.apple.TextEdit"), ""
+no window yet, attempt 2. In front: Some("com.apple.TextEdit"), ""
+no window yet, attempt 3. In front: Some("com.apple.TextEdit"), ""
+started
+sdich proof, macOS 26.7.3, x86_64
+
+FAIL: by hand: no window. In front: Some("com.apple.TextEdit"), title ""

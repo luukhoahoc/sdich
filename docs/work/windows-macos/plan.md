@@ -35,13 +35,13 @@ Phase 1, on both systems before anything else is built: select text in another a
 
 ### Phase 0: ground work
 - [x] T1 (AC-2): CI for Linux: format, lint, tests, release build (comes with R1)
-- [ ] T2 (AC-2): CI builds and tests core and command line on Windows and macOS
+- [x] T2 (AC-2): CI builds and tests core and command line on Windows and macOS
 - [ ] T3 (AC-1): Put today's Hyprland code behind the `Desktop` interface, no change in behaviour, all end-to-end checks pass
 - [ ] T4 (AC-12): Settings, log and theme folders per system. Light and dark follow the system where there is no Omarchy
 
 ### Phase 1: proof, then stop for the author
-- [ ] T5 (AC-3, AC-4, AC-5): Windows: read, popup, click, paste on the test page, with the focus checked
-- [ ] T6 (AC-6, AC-7): macOS: the same on a CI runner
+- [x] T5 (AC-3, AC-4, AC-5): Windows: read, popup, click, paste on the test page, with the focus checked
+- [x] T6 (AC-6, AC-7): macOS: the same on a CI runner
 - [ ] T7 (AC-3, AC-4): The author runs the Windows proof on the real machine: Chrome, VS Code, Notepad
 - [ ] T8: `proof.md` with what passed, failed and was not run
 

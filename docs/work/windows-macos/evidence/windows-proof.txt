@@ -1,8 +1,8 @@
 started
 == notepad
 in front: notepad
-ok: read: attempt 1, 60 ms, Told("Xin chào các bạn")
-ok: read: attempt 2, 7 ms, Told("Xin chào các bạn")
+ok: read: attempt 1, 111 ms, Told("Xin chào các bạn")
+ok: read: attempt 2, 4 ms, Told("Xin chào các bạn")
 ok: read by copying: Copied("Xin chào các bạn")
 ok: clipboard after reading: Some("copied before, đã chép từ trước")
 ok: focus after opening the popup: Some("notepad")
@@ -14,7 +14,7 @@ ok: replace: Told("Hello, everyone")
 ok: control: a plain popup takes the focus: Some("windows_proof")
 == chrome
 in front: chrome
-ok: read: attempt 1, 15 ms, Told("Xin chào các bạn")
+ok: read: attempt 1, 13 ms, Told("Xin chào các bạn")
 ok: read: attempt 2, 3 ms, Told("Xin chào các bạn")
 ok: read by copying: Copied("Xin chào các bạn")
 ok: clipboard after reading: Some("copied before, đã chép từ trước")
@@ -44,8 +44,8 @@ ok: control: a plain popup takes the focus: Some("windows_proof")
 ok: a password is not read or copied: Password, clipboard 115 -> 115
 == firefox
 in front: firefox
-ok: read: attempt 1, 1198 ms, Copied("Xin chào các bạn")
-ok: read: attempt 2, 502 ms, Copied("Xin chào các bạn")
+ok: read: attempt 1, 853 ms, Copied("Xin chào các bạn")
+ok: read: attempt 2, 743 ms, Copied("Xin chào các bạn")
 ok: read by copying: Copied("Xin chào các bạn")
 ok: clipboard after reading: Some("copied before, đã chép từ trước")
 ok: focus after opening the popup: Some("firefox")
@@ -63,7 +63,7 @@ Select text in any app and press Ctrl+Alt+D. Then click the dark popup.
 The text must turn into CAPITALS, and the app must keep the focus.
 Close this window to stop.
 
-notepad: told by the app, 22 ms
+notepad: told by the app, 20 ms
    clicked, the app kept the focus: true
    pasted, the clipboard has its old content back
 
