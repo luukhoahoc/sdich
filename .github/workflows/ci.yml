@@ -62,13 +62,13 @@ jobs:
         with:
           name: windows-app
           path: app/
+      - run: packaging/windows/package.sh
+        shell: bash
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
         with:
           name: sdich-windows
-          path: |
-            target/release/sdich.exe
-            target/release/sdich-daemon.exe
+          path: dist/
+          if-no-files-found: error
       - run: cargo build --locked -p sdich-app --example windows_proof
         if: always()
       - name: Read, click and replace in real apps
@@ -93,6 +93,29 @@ jobs:
         with:
           name: try-on-windows
           path: target/debug/examples/windows_proof.exe
+
+  windows-install:
+    needs: windows
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sdich-windows
+          path: dist
+      - name: Install, update and remove sdich
+        shell: bash
+        env:
+          PYTHONUTF8: 1
+        run: |
+          pip install --quiet pillow
+          python tests/windows/installer.py dist install
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: windows-install
+          path: install/
 
   macos:
     runs-on: macos-latest
@@ -186,7 +209,7 @@ jobs:
 
   release:
     if: github.ref_type == 'tag'
-    needs: [build, try]
+    needs: [build, try, windows, windows-install]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -196,15 +219,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: sdich
+          pattern: sdich*
           path: dist
+          merge-multiple: true
+      - run: rm SHA256SUMS && sha256sum sdich-* >SHA256SUMS && cat SHA256SUMS
+        working-directory: dist
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: dist/sdich-linux-x86_64.tar.gz
+          subject-path: dist/sdich-*
       - name: Draft the release. A person tries the files and publishes it
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           awk -v v="## ${GITHUB_REF_NAME#v}" 'index($0, v) == 1 {p = 1; next} /^## / {p = 0} p' CHANGELOG.md >notes.md
           test -s notes.md
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "sdich ${GITHUB_REF_NAME#v}" --notes-file notes.md dist/*
+          case $GITHUB_REF_NAME in *-*) beta=--prerelease ;; *) beta= ;; esac
+          gh release create "$GITHUB_REF_NAME" $beta --draft --verify-tag --title "sdich ${GITHUB_REF_NAME#v}" --notes-file notes.md dist/*
