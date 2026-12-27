@@ -28,7 +28,7 @@ mod proof {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use sdich_platform::windows::selection::{self, Selection};
     use sdich_platform::windows::{active_window, clipboard, input, keep_inactive};
-    use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
+    use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT,
         KEYEVENTF_KEYUP, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOUSEEVENTF_LEFTDOWN,
@@ -37,8 +37,8 @@ mod proof {
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GetMessageW, GetWindowRect, GetWindowTextW, IsWindowVisible, MSG,
-        SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetCursorPos, SetWindowPos, WM_HOTKEY,
-        WindowFromPoint,
+        PostMessageW, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetCursorPos, SetWindowPos,
+        WM_CLOSE, WM_HOTKEY, WindowFromPoint,
     };
     use windows::core::BOOL;
 
@@ -338,6 +338,11 @@ show();
 
     impl Drop for Running {
         fn drop(&mut self) {
+            // Firefox hands its window to another process, so the window is closed as well.
+            if let Some(window) = find_window(TITLE) {
+                let _ = unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+                std::thread::sleep(Duration::from_millis(500));
+            }
             let _ = Command::new("taskkill")
                 .args(["/T", "/F", "/PID", &self.0.id().to_string()])
                 .output();

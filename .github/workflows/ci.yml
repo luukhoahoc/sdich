@@ -63,7 +63,11 @@ jobs:
           path: |
             proof/*.txt
             proof/*.png
-            target/debug/examples/windows_proof.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: try-on-windows
+          path: target/debug/examples/windows_proof.exe
 
   macos:
     runs-on: macos-latest
