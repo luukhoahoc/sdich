@@ -74,7 +74,8 @@ impl Open {
             .map(|pair| u16::from_le_bytes(*pair))
             .take_while(|unit| *unit != 0)
             .collect();
-        Some(String::from_utf16_lossy(&units)).filter(|text| !text.trim().is_empty())
+        let text = String::from_utf16_lossy(&units).replace("\r\n", "\n");
+        Some(text).filter(|text| !text.trim().is_empty())
     }
 
     fn set_text(&self, text: &str) -> Result<()> {

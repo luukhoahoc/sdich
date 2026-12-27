@@ -4,12 +4,10 @@ use gpui_kit::component::searchable_list::SearchableVec;
 use gpui_kit::component::select::{Select, SelectEvent, SelectState};
 use gpui_kit::component::{ActiveTheme as _, Sizable as _};
 use gpui_kit::*;
-use sdich_core::paths;
-use sdich_platform::hyprland::Hyprland;
 use serde_json::{Value, json};
 
 use crate::choice::{Choice, Choices};
-use crate::hotkeys::{self, COMMANDS, Hotkeys, MODIFIERS};
+use crate::hotkeys::{self, COMMANDS, Hotkeys, Keys, MODIFIERS};
 use crate::settings::NAME_WIDTH;
 use crate::text::tr;
 
@@ -17,7 +15,7 @@ const MODIFIERS_WIDTH: f32 = 150.0;
 const KEY_WIDTH: f32 = 84.0;
 
 /// Digits are left out: Hyprland configs often bind them by key code, so a conflict would not show.
-fn keys() -> impl Iterator<Item = String> {
+fn letters() -> impl Iterator<Item = String> {
     let letters = ('A'..='Z').map(String::from);
     letters.chain((1..=12).map(|number| format!("F{number}")))
 }
@@ -29,11 +27,11 @@ struct Row {
 }
 
 pub struct HotkeysView {
-    hyprland: Hyprland,
+    keys: Keys,
     rows: Vec<Row>,
     hotkeys: Hotkeys,
     has_file: bool,
-    /// A change runs. The next one waits until Hyprland has loaded it.
+    /// A change runs. The next one waits until the desktop has it.
     busy: bool,
     pub message: Option<Result<(), String>>,
     _picks: Vec<Subscription>,
@@ -43,13 +41,13 @@ pub struct HotkeysView {
 fn offered(written: &str) -> Option<(String, String)> {
     let (mods, key) = hotkeys::split(written)?;
     let (name, _) = MODIFIERS.into_iter().find(|(_, bits)| *bits == mods)?;
-    keys()
+    letters()
         .any(|other| other == key)
         .then(|| (name.to_string(), key))
 }
 
 impl HotkeysView {
-    pub fn new(hyprland: Hyprland, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(keys: Keys, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut picks = Vec::new();
         let rows = COMMANDS
             .into_iter()
@@ -76,7 +74,7 @@ impl HotkeysView {
                     list
                 };
                 let modifiers = MODIFIERS.map(|(name, _)| Choice::new(name, name)).to_vec();
-                let letters = keys().map(|key| Choice::new(key.clone(), key)).collect();
+                let letters = letters().map(|key| Choice::new(key.clone(), key)).collect();
                 Row {
                     command,
                     modifiers: list(modifiers, false),
@@ -85,7 +83,7 @@ impl HotkeysView {
             })
             .collect();
         Self {
-            hyprland,
+            keys,
             rows,
             hotkeys: Hotkeys::default(),
             has_file: true,
@@ -102,9 +100,9 @@ impl HotkeysView {
     }
 
     fn read(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let dir = paths::hypr_config_dir();
-        self.has_file = hotkeys::exists(&dir);
-        self.hotkeys = Hotkeys::read(&dir);
+        let found = self.keys.read();
+        self.has_file = found.is_some();
+        self.hotkeys = found.unwrap_or_default();
         for row in &self.rows {
             let (modifiers, key) = self
                 .hotkeys
@@ -143,12 +141,10 @@ impl HotkeysView {
         self.busy = true;
         self.message = None;
         cx.notify();
-        let (command, hyprland) = (row.command, self.hyprland.clone());
+        let (command, owner) = (row.command, self.keys.clone());
         cx.spawn_in(window, async move |this, cx| {
             let done = cx
-                .background_spawn(async move {
-                    hotkeys::change(&hyprland, &paths::hypr_config_dir(), command, &keys)
-                })
+                .background_spawn(async move { owner.change(command, &keys) })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
                 this.busy = false;
@@ -234,7 +230,7 @@ impl Render for HotkeysView {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::offered;
 

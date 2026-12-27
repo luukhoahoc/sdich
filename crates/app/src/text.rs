@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use sdich_core::config::Ui;
 use sdich_core::lang;
+#[cfg(target_os = "linux")]
 use sdich_core::ocr::OcrError;
 use sdich_core::provider::Failure;
 use sdich_core::translator::{Attempt, Blocked, Exhausted, Reason, Translation};
@@ -162,6 +163,7 @@ pub fn refusal(refusal: Refusal) -> &'static str {
     }
 }
 
+#[cfg(target_os = "linux")]
 pub fn ocr(error: &OcrError) -> String {
     if !is_vietnamese() {
         return error.to_string();

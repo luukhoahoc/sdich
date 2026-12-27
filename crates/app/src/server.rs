@@ -2,14 +2,12 @@
 
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::fs::PermissionsExt;
-use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use sdich_core::ipc::{Request, Response};
+use sdich_core::ipc::{Request, Response, UnixListener, UnixStream};
 
 pub type Call = (Request, mpsc::Sender<Response>);
 
@@ -36,7 +34,11 @@ impl Server {
         // With the lock held, a socket file can only be a leftover of a crashed daemon.
         let _ = std::fs::remove_file(socket);
         let listener = UnixListener::bind(socket).context("cannot open the socket")?;
-        std::fs::set_permissions(socket, std::fs::Permissions::from_mode(0o600))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(socket, std::fs::Permissions::from_mode(0o600))?;
+        }
         Ok(Some(Self {
             listener,
             _lock: lock,

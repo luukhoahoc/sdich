@@ -1,28 +1,34 @@
 //! What happens for each command. Blocking work runs on background threads.
 
-use std::sync::{Arc, mpsc};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use gpui_kit::*;
 use sdich_core::config::{Appearance, Config};
 use sdich_core::ipc::{Request, Response};
-use sdich_core::theme::{self, Palette};
+use sdich_core::lang;
+use sdich_core::theme::Palette;
 use sdich_core::translator::{Blocked, Replacement, Translator};
-use sdich_core::{lang, ocr, paths};
-use sdich_platform::hyprland::{ClickWatch, Hyprland};
+#[cfg(target_os = "linux")]
+use sdich_core::{ocr, paths, theme};
+#[cfg(target_os = "linux")]
+use sdich_platform::capture;
 use sdich_platform::placement::{Placement, Side, beside, place};
 use sdich_platform::replace::{self, Refusal};
 use sdich_platform::watch::{self, Watcher};
-use sdich_platform::{ActiveWindow, Monitor, Point as Pointer, capture, clipboard};
+use sdich_platform::{
+    ActiveWindow, Change, ClickWatch, Desktop, Monitor, Point as Pointer, Selection, clipboard,
+};
 use serde_json::{Value, json};
 
-use crate::hotkeys::Hotkeys;
+use crate::hotkeys::Keys;
 use crate::icon::{self, Icon, Tip};
 use crate::popup::{self, Finished, Note, Phase, Popup};
 use crate::style;
+use crate::surface::Surface;
 use crate::text::{self, tr};
-use crate::tray;
+use crate::tray::{self, Tray};
 use crate::window::{self, MainWindow, Tab};
 
 const THEME_CHECK: Duration = Duration::from_secs(1);
@@ -43,7 +49,7 @@ struct OpenPopup {
     view: Entity<Popup>,
     /// The window the text was selected in.
     origin: Option<ActiveWindow>,
-    /// Closes the popup on a click outside. `None` when Hyprland cannot report clicks.
+    /// Closes the popup on a click outside. `None` when the desktop cannot report clicks.
     _clicks: Option<ClickWatch>,
 }
 
@@ -53,13 +59,15 @@ struct OpenIcon {
     placement: Placement,
     /// The name of the icon under the pointer.
     tip: Option<AnyWindowHandle>,
-    text: String,
+    /// `None` when the app does not tell it. A click copies it then.
+    text: Option<String>,
     scene: Scene,
 }
 
 pub struct Daemon {
     pub translator: Arc<Translator>,
-    hyprland: Hyprland,
+    desktop: Desktop,
+    keys: Keys,
     popup: Option<OpenPopup>,
     icon: Option<OpenIcon>,
     /// Goes up with every change of the selection, so only the last one shows an icon.
@@ -69,58 +77,62 @@ pub struct Daemon {
     main: Option<(AnyWindowHandle, Entity<MainWindow>)>,
     /// Goes up when the popup closes or changes, so a late answer is dropped.
     generation: u64,
+    #[cfg(target_os = "linux")]
     capturing: bool,
     palette: Palette,
     theme_task: Option<Task<()>>,
-    /// Tells the tray whether smart editing is on.
-    tray: mpsc::Sender<bool>,
+    tray: Tray,
 }
 
 /// Where the pointer is and what is selected there.
 #[derive(Clone)]
 struct Scene {
-    text: Option<String>,
+    selection: Selection,
     origin: Option<ActiveWindow>,
     pointer: Pointer,
     monitor: Monitor,
 }
 
-fn read_scene(hyprland: &Hyprland, with_selection: bool) -> Result<Scene> {
-    let pointer = hyprland.pointer()?;
-    let monitors = hyprland.monitors()?;
-    let monitor = monitors
-        .iter()
-        .find(|monitor| monitor.contains(pointer))
-        .or(monitors.first())
-        .cloned()
-        .unwrap_or(Monitor {
-            name: String::new(),
-            x: 0.0,
-            y: 0.0,
-            width: 1920.0,
-            height: 1080.0,
-        });
-    let origin = hyprland.active_window()?;
-    let text = if with_selection {
-        clipboard::selection()?
-    } else {
-        None
+/// How far to go for the selected text.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reading {
+    #[cfg(target_os = "linux")]
+    None,
+    /// Only what the app tells.
+    Ask,
+    /// Copies the text when the app does not tell it. Only for a person who asked for the text,
+    /// because the app gets Ctrl+C.
+    Copy,
+}
+
+fn read_scene(desktop: &Desktop, reading: Reading, terminals: &[String]) -> Result<Scene> {
+    let (pointer, monitor) = desktop.pointer()?;
+    let origin = desktop.active_window()?;
+    // Ctrl+C stops the program in a terminal.
+    let may_copy = reading == Reading::Copy
+        && origin
+            .as_ref()
+            .is_some_and(|window| !window.is_terminal(terminals));
+    let selection = match reading {
+        #[cfg(target_os = "linux")]
+        Reading::None => Selection::Nothing,
+        Reading::Ask | Reading::Copy => desktop.selection(may_copy)?,
     };
     // The text belongs to this window only when the focus did not move while it was read.
     let origin = origin.filter(|before| {
-        hyprland
+        desktop
             .active_window()
             .is_ok_and(|now| now.is_some_and(|now| now.address == before.address))
     });
     Ok(Scene {
-        text,
+        selection,
         origin,
         pointer,
         monitor,
     })
 }
 
-/// Copies through `wl-copy`: the popup has no keyboard focus, so Wayland would refuse its own copy.
+/// Copies without GPUI: the popup has no keyboard focus, so Wayland would refuse its copy.
 pub fn copy(text: String, cx: &mut App) {
     cx.background_spawn(async move {
         let _ = clipboard::set_text(&text);
@@ -133,10 +145,13 @@ pub async fn handle(daemon: &Entity<Daemon>, request: Request, cx: &mut AsyncApp
         Request::Selection => show_selection(daemon, false, cx).await,
         Request::Replace => show_selection(daemon, true, cx).await,
         Request::Smart { on } => switch_smart(daemon, on, cx).await,
+        #[cfg(target_os = "linux")]
         Request::Ocr => {
             daemon.update(cx, |daemon, cx| daemon.capture(cx));
             Ok(Value::Null)
         }
+        #[cfg(not(target_os = "linux"))]
+        Request::Ocr => Err(anyhow::anyhow!("sdich cannot read the screen here yet")),
         Request::Input => open_main(daemon, Tab::Translate, None, cx).await,
         Request::Providers => open_main(daemon, Tab::Providers, None, cx).await,
         Request::Settings => open_main(daemon, Tab::Settings, None, cx).await,
@@ -205,14 +220,14 @@ async fn show_selection(
     replace: bool,
     cx: &mut AsyncApp,
 ) -> Result<Value> {
-    let hyprland = daemon.update(cx, |daemon, cx| {
+    let (desktop, terminals) = daemon.update(cx, |daemon, cx| {
         daemon.close_icon(cx);
-        daemon.hyprland.clone()
+        daemon.tools()
     });
     let scene = cx
-        .background_spawn(async move { read_scene(&hyprland, true) })
+        .background_spawn(async move { read_scene(&desktop, Reading::Copy, &terminals) })
         .await?;
-    let text = scene.text.clone().unwrap_or_default();
+    let text = scene.selection.clone().text().unwrap_or_default();
     let (pinned, same) = daemon.read_with(cx, |daemon, cx| {
         daemon.popup.as_ref().map_or((false, false), |popup| {
             let view = popup.view.read(cx);
@@ -290,13 +305,10 @@ async fn paste(
     origin: Option<ActiveWindow>,
     cx: &mut AsyncApp,
 ) -> Note {
-    let tools = daemon.read_with(cx, |daemon, _| {
-        let terminals = daemon.translator.config().terminals;
-        (daemon.hyprland.clone(), terminals)
-    });
+    let tools = daemon.read_with(cx, |daemon, _| daemon.tools());
     let outcome = match tools {
         Err(error) => Err(error),
-        Ok((hyprland, terminals)) => {
+        Ok((desktop, terminals)) => {
             cx.background_spawn(async move {
                 let Some(window) = origin else {
                     return Ok(Err(Refusal::NoWindow));
@@ -305,7 +317,7 @@ async fn paste(
                 if window.is_terminal(&terminals) {
                     return Ok(Err(Refusal::Terminal));
                 }
-                replace::paste_over(&hyprland, &window, &selected, &translated)
+                replace::paste_over(&desktop, &window, &selected, &translated)
             })
             .await
         }
@@ -323,27 +335,26 @@ async fn paste(
     }
 }
 
-fn display_of(monitor: &Monitor, cx: &App) -> Option<DisplayId> {
-    let origin = point(px(monitor.x), px(monitor.y));
-    cx.displays()
-        .into_iter()
-        .find(|display| display.bounds().origin == origin)
-        .map(|display| display.id())
-}
-
 /// The first window prepares the GPU, which takes longer than all other work of the first icon. An
 /// empty pixel does that before it is needed.
-fn warm_up(cx: &mut App) -> Task<Result<()>> {
+fn warm_up(desktop: Desktop, cx: &mut App) -> Task<Result<()>> {
     cx.spawn(async move |cx| {
-        let corner = Placement {
-            left: 0.0,
-            side: Side::Below,
-            margin: 0.0,
-            max_height: 1.0,
+        let (_, monitor) = cx
+            .background_spawn(async move { desktop.pointer() })
+            .await?;
+        let surface = Surface {
+            name: "sdich-warm-up",
+            placement: Placement {
+                left: 0.0,
+                side: Side::Below,
+                margin: 0.0,
+                max_height: 1.0,
+            },
+            monitor,
         };
-        let options = popup::surface("sdich-warm-up", corner, size(px(1.0), px(1.0)), None);
+        let pixel = size(px(1.0), px(1.0));
         let window = cx
-            .update(|cx| cx.open_window(options, |_, cx| cx.new(|_| EmptyView)))
+            .update(|cx| surface.open(pixel, cx, |_, cx| cx.new(|_| EmptyView)))
             .await?;
         cx.background_executor().timer(WARM_UP).await;
         window.update(cx, |_, window, _| window.remove_window())
@@ -351,31 +362,51 @@ fn warm_up(cx: &mut App) -> Task<Result<()>> {
 }
 
 /// Shows the icons when the selection stays the same for a moment, and takes them away again.
-async fn offer_icon(daemon: WeakEntity<Daemon>, generation: u64, cx: &mut AsyncApp) -> Result<()> {
+async fn offer_icon(
+    daemon: WeakEntity<Daemon>,
+    generation: u64,
+    over_text: bool,
+    cx: &mut AsyncApp,
+) -> Result<()> {
     cx.background_executor().timer(ICON_DELAY).await;
     let is_current = |daemon: &Daemon| daemon.icon_generation == generation;
-    let (current, hyprland, config) = daemon.read_with(cx, |daemon, _| {
+    let (current, desktop, keys, config) = daemon.read_with(cx, |daemon, _| {
         let config = daemon.translator.config();
-        (is_current(daemon), daemon.hyprland.clone(), config)
+        (
+            is_current(daemon),
+            daemon.desktop.clone(),
+            daemon.keys.clone(),
+            config,
+        )
     })?;
     if !current {
         return Ok(());
     }
-    let reader = hyprland.clone();
+    let (reader, terminals) = (desktop.clone(), config.terminals.clone());
     let (scene, hotkeys) = cx
         .background_spawn(async move {
-            let hotkeys = Hotkeys::read(&paths::hypr_config_dir());
-            read_scene(&reader, true).map(|scene| (scene, hotkeys))
+            let hotkeys = keys.read().unwrap_or_default();
+            read_scene(&reader, Reading::Ask, &terminals).map(|scene| (scene, hotkeys))
         })
         .await?;
-    let (Some(text), Some(origin)) = (scene.text.clone(), scene.origin.clone()) else {
+    let Some(origin) = scene.origin.clone() else {
         return Ok(());
+    };
+    let text = scene.selection.clone().text();
+    let offers = match &text {
+        Some(text) => lang::is_translatable(text),
+        None => {
+            // A terminal cannot be asked to copy, so an icon there would do nothing.
+            over_text
+                && scene.selection == Selection::Nothing
+                && !origin.is_terminal(&config.terminals)
+        }
     };
     let hidden = config.icon_never_in.iter().map(String::as_str);
     // A paste into a shell can run commands.
     let replace = config.replace_icon && !origin.is_terminal(&config.terminals);
     if !(config.icon || replace)
-        || !lang::is_translatable(&text)
+        || !offers
         || hidden
             .chain([OWN_CLASS])
             .any(|class| class.eq_ignore_ascii_case(&origin.class))
@@ -388,10 +419,15 @@ async fn offer_icon(daemon: WeakEntity<Daemon>, generation: u64, cx: &mut AsyncA
     let height = config.icon_size;
     let placement = place(scene.pointer, &scene.monitor, width, height as f32);
     let (window, view) = cx.update(|cx| {
-        let options = icon::options(placement, width, height, display_of(&scene.monitor, cx));
+        let surface = Surface {
+            name: "sdich-icon",
+            placement,
+            monitor: scene.monitor.clone(),
+        };
         let view = cx.new(|_| icon);
         let content = view.clone();
-        (cx.open_window(options, move |_, _| content), view)
+        let size = size(px(width), px(height as f32));
+        (surface.open(size, cx, move |_, _| content), view)
     });
     let window: AnyWindowHandle = window.await?.into();
     let shown = daemon.update(cx, |daemon, cx| {
@@ -427,9 +463,9 @@ async fn offer_icon(daemon: WeakEntity<Daemon>, generation: u64, cx: &mut AsyncA
         if hovered {
             left_alone = Instant::now();
         }
-        let hyprland = hyprland.clone();
+        let desktop = desktop.clone();
         let active = cx
-            .background_spawn(async move { hyprland.active_window() })
+            .background_spawn(async move { desktop.active_window() })
             .await;
         if !matches!(active, Ok(Some(window)) if window.address == origin.address) {
             break;
@@ -472,20 +508,25 @@ async fn open_popup(
                 return None;
             }
             daemon.close_popup(cx);
-            let display = display_of(&scene.monitor, cx);
             let placement = place(
                 scene.pointer,
                 &scene.monitor,
                 popup::WIDTH,
                 popup::MAX_HEIGHT,
             );
+            let surface = Surface {
+                name: popup::NAMESPACE,
+                placement,
+                monitor: scene.monitor.clone(),
+            };
+            let shown = surface.clone();
             let view = cx.new(|_| {
-                let mut popup = Popup::new(weak, placement);
+                let mut popup = Popup::new(weak, shown);
                 popup.take_text(text, editable);
                 popup
             });
             let content = view.clone();
-            let window = cx.open_window(popup::options(placement, display), move |_, _| content);
+            let window = surface.open(popup::first_size(&surface), cx, move |_, _| content);
             Some((window, view))
         })
     });
@@ -532,10 +573,10 @@ async fn open_main(
         Some(main) => main,
         None => {
             cx.update(|cx| {
-                let hyprland = daemon.read(cx).hyprland();
+                let keys = daemon.read(cx).keys.clone();
                 daemon.update(cx, |daemon, cx| daemon.refresh_theme(cx));
                 open_window(window::options(cx), cx, move |window, cx| {
-                    cx.new(|cx| MainWindow::new(weak, translator, hyprland, tab, window, cx))
+                    cx.new(|cx| MainWindow::new(weak, translator, keys, tab, window, cx))
                 })
             })
             .await?
@@ -553,8 +594,8 @@ async fn open_main(
     Ok(json!({ "window": "open" }))
 }
 
-/// Shows the tray icon and does what is clicked there.
-fn follow_tray(cx: &mut Context<Daemon>) -> mpsc::Sender<bool> {
+/// Does what is asked for in the tray or with a hotkey.
+fn follow_requests(cx: &mut Context<Daemon>) -> async_channel::Sender<Request> {
     let (sender, asked) = async_channel::unbounded();
     cx.spawn(async move |daemon, cx| {
         while let Ok(request) = asked.recv().await {
@@ -563,17 +604,21 @@ fn follow_tray(cx: &mut Context<Daemon>) -> mpsc::Sender<bool> {
             };
             if request == Request::Quit {
                 daemon.read_with(cx, |daemon, _| {
-                    daemon.notify(tr(
-                        "sdich stopped. A hotkey starts it again.",
-                        "sdich đã tắt. Bấm phím tắt là chạy lại.",
-                    ));
+                    daemon.notify(if cfg!(target_os = "linux") {
+                        tr(
+                            "sdich stopped. A hotkey starts it again.",
+                            "sdich đã tắt. Bấm phím tắt là chạy lại.",
+                        )
+                    } else {
+                        tr("sdich stopped.", "sdich đã tắt.")
+                    });
                 });
             }
             handle(&daemon, request, cx).await;
         }
     })
     .detach();
-    tray::start(sender)
+    sender
 }
 
 /// Whether the pointer is over a window.
@@ -583,11 +628,24 @@ fn is_hovered(window: AnyWindowHandle, cx: &mut App) -> bool {
         .unwrap_or(false)
 }
 
-fn palette(config: &Config) -> Palette {
+fn palette(config: &Config, cx: &App) -> Palette {
     match config.appearance {
-        Appearance::Omarchy => theme::load(&paths::theme_dirs()).0,
+        Appearance::Omarchy => system_palette(cx),
         Appearance::Light => Palette::light(),
         Appearance::Dark => Palette::default(),
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn system_palette(_: &App) -> Palette {
+    theme::load(&paths::theme_dirs()).0
+}
+
+#[cfg(windows)]
+fn system_palette(cx: &App) -> Palette {
+    match cx.window_appearance() {
+        WindowAppearance::Light | WindowAppearance::VibrantLight => Palette::light(),
+        WindowAppearance::Dark | WindowAppearance::VibrantDark => Palette::default(),
     }
 }
 
@@ -599,24 +657,34 @@ fn close_window(window: AnyWindowHandle, cx: &mut App) {
 }
 
 impl Daemon {
-    pub fn new(translator: Arc<Translator>, hyprland: Hyprland, cx: &mut Context<Self>) -> Self {
-        let palette = palette(&translator.config());
+    pub fn new(translator: Arc<Translator>, desktop: Desktop, cx: &mut Context<Self>) -> Self {
+        let palette = palette(&translator.config(), cx);
         style::apply(&palette, cx);
+        let requests = follow_requests(cx);
+        let keys = Keys::new(desktop.clone(), translator.clone(), requests.clone());
         let mut this = Self {
             translator,
-            hyprland,
+            desktop,
+            keys: keys.clone(),
             popup: None,
             icon: None,
             icon_generation: 0,
             watcher: None,
             main: None,
             generation: 0,
+            #[cfg(target_os = "linux")]
             capturing: false,
             palette,
             theme_task: None,
-            tray: follow_tray(cx),
+            tray: Tray::start(requests),
         };
         this.follow_config(cx);
+        cx.spawn(async move |daemon, cx| {
+            if let Err(taken) = cx.background_spawn(async move { keys.register() }).await {
+                let _ = daemon.read_with(cx, |daemon, _| daemon.notify(&taken));
+            }
+        })
+        .detach();
         this
     }
 
@@ -628,7 +696,7 @@ impl Daemon {
             self.update_main(cx, |main, window, cx| main.relabel(window, cx));
             cx.refresh_windows();
         }
-        let _ = self.tray.send(config.smart.on);
+        self.tray.show(config.smart.on);
         self.refresh_theme(cx);
         self.follow_selection(config.icon || config.replace_icon, cx);
     }
@@ -656,8 +724,9 @@ impl Daemon {
         }
     }
 
-    pub fn hyprland(&self) -> Hyprland {
-        self.hyprland.clone()
+    /// What reading and pasting need: the desktop, and the terminals to keep out of.
+    fn tools(&self) -> (Desktop, Vec<String>) {
+        (self.desktop.clone(), self.translator.config().terminals)
     }
 
     /// Starts or stops watching the selection.
@@ -671,23 +740,27 @@ impl Daemon {
             return;
         }
         let (sender, changes) = async_channel::unbounded();
-        self.watcher = Some(watch::start(move |has_text| {
-            let _ = sender.send_blocking(has_text);
+        self.watcher = Some(watch::start(move |change| {
+            let _ = sender.send_blocking(change);
         }));
-        warm_up(cx).detach();
+        warm_up(self.desktop.clone(), cx).detach();
         // Ends when the watcher is dropped, because the sender goes with it.
         cx.spawn(async move |daemon, cx| {
-            while let Ok(has_text) = changes.recv().await {
+            while let Ok(change) = changes.recv().await {
                 let changed = daemon.update(cx, |daemon, cx| {
                     // The paste itself changes the selection.
                     if daemon.icon_is_busy(cx) {
                         return;
                     }
                     daemon.close_icon(cx);
-                    if has_text && daemon.watcher.is_some() {
+                    if let Change::Selected { over_text } = change
+                        && daemon.watcher.is_some()
+                    {
                         let generation = daemon.icon_generation;
-                        cx.spawn(async move |daemon, cx| offer_icon(daemon, generation, cx).await)
-                            .detach();
+                        cx.spawn(async move |daemon, cx| {
+                            offer_icon(daemon, generation, over_text, cx).await
+                        })
+                        .detach();
                     }
                 });
                 if changed.is_err() {
@@ -729,9 +802,16 @@ impl Daemon {
         let mut under = icon.placement;
         under.left += offset;
         let placement = beside(&under, height, monitor, width, icon::TIP_HEIGHT);
-        let options = icon::tip_options(placement, width, display_of(monitor, cx));
+        let surface = Surface {
+            name: "sdich-tip",
+            placement,
+            monitor: monitor.clone(),
+        };
         cx.spawn(async move |daemon, cx| {
-            let tip = cx.update(|cx| cx.open_window(options, |_, cx| cx.new(|_| Tip(label))));
+            let tip = cx.update(|cx| {
+                let size = size(px(width), px(icon::TIP_HEIGHT));
+                surface.open(size, cx, |_, cx| cx.new(|_| Tip(label)))
+            });
             let Ok(tip) = tip.await else { return };
             let tip: AnyWindowHandle = tip.into();
             let _ = daemon.update(cx, |daemon, cx| {
@@ -768,6 +848,11 @@ impl Daemon {
             let Some(daemon) = daemon.upgrade() else {
                 return;
             };
+            let Some(text) = text else {
+                // The hotkey does the same: copy the text, or say that there is none.
+                let _ = show_selection(&daemon, false, cx).await;
+                return;
+            };
             if open_popup(&daemon, text.clone(), scene, cx).await.is_ok() {
                 daemon.update(cx, |daemon, cx| daemon.read(text, None, cx));
             }
@@ -788,6 +873,12 @@ impl Daemon {
         let (text, scene) = (icon.text.clone(), icon.scene.clone());
         cx.spawn(async move |daemon, cx| {
             let is_wanted = |daemon: &Daemon| daemon.icon_generation == generation;
+            let Some(text) = text else {
+                if let Some(daemon) = daemon.upgrade() {
+                    let _ = show_selection(&daemon, true, cx).await;
+                }
+                return;
+            };
             let origin = scene.origin.clone();
             let done = replace_text(&daemon, text.clone(), origin, is_wanted, cx).await;
             let (Some(done), Some(daemon)) = (done, daemon.upgrade()) else {
@@ -821,7 +912,7 @@ impl Daemon {
     ) -> Option<ClickWatch> {
         let (sender, clicks) = async_channel::unbounded();
         let watch = self
-            .hyprland
+            .desktop
             .watch_clicks_outside(popup::NAMESPACE, move || {
                 let _ = sender.send_blocking(());
             })
@@ -985,6 +1076,7 @@ impl Daemon {
     }
 
     /// Lets the user drag a region, reads the text in it and translates it.
+    #[cfg(target_os = "linux")]
     fn capture(&mut self, cx: &mut Context<Self>) {
         if std::mem::replace(&mut self.capturing, true) {
             return;
@@ -994,7 +1086,7 @@ impl Daemon {
             self.close_popup(cx);
         }
         self.close_icon(cx);
-        let hyprland = self.hyprland.clone();
+        let desktop = self.desktop.clone();
         let lang = self.translator.config().ocr_lang;
         cx.spawn(async move |daemon, cx| {
             let picture = cx.background_spawn(async { capture::region() }).await;
@@ -1004,7 +1096,7 @@ impl Daemon {
                 return;
             };
             let Ok(scene) = cx
-                .background_spawn(async move { read_scene(&hyprland, false) })
+                .background_spawn(async move { read_scene(&desktop, Reading::None, &[]) })
                 .await
             else {
                 return;
@@ -1039,7 +1131,7 @@ impl Daemon {
     }
 
     fn refresh_theme(&mut self, cx: &mut Context<Self>) {
-        let palette = palette(&self.translator.config());
+        let palette = palette(&self.translator.config(), cx);
         if palette != self.palette {
             style::apply(&palette, cx);
             self.palette = palette;

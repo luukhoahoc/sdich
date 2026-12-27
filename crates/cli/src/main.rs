@@ -2,6 +2,7 @@
 
 mod setup;
 
+use std::env::consts::EXE_SUFFIX;
 use std::io::{IsTerminal, Read};
 use std::path::PathBuf;
 use std::process::{Command, ExitCode, Stdio};
@@ -236,7 +237,7 @@ fn start_daemon() -> Result<()> {
     if send(&Request::Status).is_ok() {
         return Ok(());
     }
-    let beside = std::env::current_exe()?.with_file_name("sdich-daemon");
+    let beside = std::env::current_exe()?.with_file_name(format!("sdich-daemon{EXE_SUFFIX}"));
     let program = if beside.exists() {
         beside
     } else {
@@ -253,6 +254,9 @@ fn start_daemon() -> Result<()> {
         use std::os::unix::process::CommandExt;
         command.process_group(0);
     }
+    // Without it the daemon opens its window, as it does for a person who starts it.
+    #[cfg(windows)]
+    command.arg("--background");
     command.spawn().context("cannot start sdich-daemon")?;
     let deadline = Instant::now() + Duration::from_secs(8);
     while Instant::now() < deadline {

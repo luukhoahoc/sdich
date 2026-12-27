@@ -1,10 +1,17 @@
 //! Messages between the command line and the daemon: one JSON line each way.
 
+use std::io::{BufRead, BufReader, Write};
+#[cfg(unix)]
+pub use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
+use std::time::Duration;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+/// Windows has these sockets too. The folder of the user protects the file.
+#[cfg(windows)]
+pub use uds_windows::{UnixListener, UnixStream};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case")]
@@ -40,24 +47,13 @@ pub struct Response {
     pub data: Value,
 }
 
-#[cfg(unix)]
 pub fn send(socket: &Path, request: &Request) -> Result<Response> {
-    use std::io::{BufRead, BufReader, Write};
-
-    use anyhow::Context;
-
-    let mut stream = std::os::unix::net::UnixStream::connect(socket)
-        .context("the sdich daemon is not running")?;
-    stream.set_read_timeout(Some(std::time::Duration::from_secs(10)))?;
+    let mut stream = UnixStream::connect(socket).context("the sdich daemon is not running")?;
+    stream.set_read_timeout(Some(Duration::from_secs(10)))?;
     writeln!(stream, "{}", serde_json::to_string(request)?)?;
     let mut line = String::new();
     BufReader::new(stream)
         .read_line(&mut line)
         .context("the sdich daemon did not answer")?;
     serde_json::from_str(&line).context("the sdich daemon sent an unexpected answer")
-}
-
-#[cfg(not(unix))]
-pub fn send(_socket: &Path, _request: &Request) -> Result<Response> {
-    anyhow::bail!("the daemon runs on Linux only for now")
 }

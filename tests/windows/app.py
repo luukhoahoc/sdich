@@ -1,0 +1,452 @@
+"""Uses the real sdich on a real Windows desktop: python tests/windows/app.py PROGRAMS RESULTS
+
+It drags over text, clicks and types like a person, so leave the mouse alone meanwhile. PROGRAMS is
+the folder with sdich.exe and sdich-daemon.exe. Pictures go to RESULTS. Needs Pillow.
+"""
+
+import ctypes
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from ctypes import wintypes
+
+from PIL import ImageGrab
+
+user32 = ctypes.windll.user32
+user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+user32.GetForegroundWindow.restype = wintypes.HWND
+user32.FindWindowW.restype = wintypes.HWND
+user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+user32.IsWindowVisible.argtypes = [wintypes.HWND]
+user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND] + [ctypes.c_int] * 4 + [wintypes.UINT]
+
+programs = pathlib.Path(sys.argv[1]).resolve()
+results = pathlib.Path(sys.argv[2]).resolve()
+results.mkdir(parents=True, exist_ok=True)
+work = pathlib.Path(tempfile.mkdtemp())
+root = pathlib.Path(__file__).resolve().parents[2]
+PORT = 28761
+TEXT = "The best tools disappear."
+TRANSLATED = f"[dịch] {TEXT}"
+CTRL, ALT, SHIFT = 0x11, 0x12, 0x10
+TITLE = "sdich-test"
+PAGE = """<!doctype html><meta charset="utf-8"><title>sdich-test</title>
+<body style="margin:0"><textarea id="t" spellcheck="false"
+ style="box-sizing:border-box;width:100vw;height:100vh;font:24px sans-serif;border:0;padding:40px"></textarea>
+<script>
+const t = document.getElementById("t"); let enters = 0, blurs = 0;
+const show = () => document.title = `sdich-test|${t.value}|${enters}|${blurs}|`;
+t.value = "TEXT"; t.oninput = show;
+t.onkeydown = e => { if (e.key === "Enter") enters++; show(); };
+window.onblur = () => { blurs++; show(); };
+show();
+</script>""".replace("TEXT", TEXT)
+
+failed = []
+
+
+def check(name, passed, detail=""):
+    print(f"{'ok' if passed else 'FAIL'}: {name}{f': {detail}' if detail != '' else ''}", flush=True)
+    if not passed:
+        failed.append(name)
+
+
+def until(seconds, look):
+    end = time.time() + seconds
+    while True:
+        found = look()
+        if found or time.time() > end:
+            return found
+        time.sleep(0.05)
+
+
+def title(window):
+    text = ctypes.create_unicode_buffer(512)
+    user32.GetWindowTextW(window, text, 512)
+    return text.value
+
+
+def find(start):
+    found = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def look(window, _):
+        if user32.IsWindowVisible(window) and title(window).startswith(start):
+            found.append(window)
+        return True
+
+    user32.EnumWindows(look, 0)
+    return found[0] if found else None
+
+
+def surface(name):
+    """A small window of sdich."""
+    return find(name)
+
+
+def area(window):
+    rect = wintypes.RECT()
+    user32.GetWindowRect(window, ctypes.byref(rect))
+    return rect.left, rect.top, rect.right, rect.bottom
+
+
+def move(x, y):
+    user32.SetCursorPos(int(x), int(y))
+    time.sleep(0.03)
+
+
+def click(x, y):
+    move(x, y)
+    time.sleep(0.1)
+    user32.mouse_event(2, 0, 0, 0, 0)
+    time.sleep(0.05)
+    user32.mouse_event(4, 0, 0, 0, 0)
+    time.sleep(0.1)
+
+
+def click_in(window, x, y):
+    """A negative position counts from the right or the bottom."""
+    left, top, right, bottom = area(window)
+    click((left if x >= 0 else right) + x, (top if y >= 0 else bottom) + y)
+
+
+def drag(start, end):
+    move(*start)
+    time.sleep(0.2)
+    user32.mouse_event(2, 0, 0, 0, 0)
+    for part in range(1, 11):
+        move(*(a + (b - a) * part / 10 for a, b in zip(start, end)))
+    user32.mouse_event(4, 0, 0, 0, 0)
+
+
+def press(*keys):
+    for key in keys:
+        user32.keybd_event(key, 0, 0, 0)
+    time.sleep(0.06)
+    for key in reversed(keys):
+        user32.keybd_event(key, 0, 2, 0)
+
+
+def type_text(text):
+    for letter in text:
+        code = user32.VkKeyScanW(ord(letter))
+        press(*([SHIFT] if code & 0x100 else []), code & 0xFF)
+
+
+def picture(name, *windows, around=24):
+    """The windows with a bit of what is around them, or the whole screen."""
+    time.sleep(0.5)
+    box = None
+    if windows:
+        areas = [area(window) for window in windows]
+        box = (
+            max(0, min(a[0] for a in areas) - around),
+            max(0, min(a[1] for a in areas) - around),
+            max(a[2] for a in areas) + around,
+            max(a[3] for a in areas) + around,
+        )
+    ImageGrab.grab(box).save(results / f"{name}.png")
+
+
+environment = {
+    **os.environ,
+    "SDICH_CONFIG_DIR": str(work / "config"),
+    "SDICH_STATE_DIR": str(work / "state"),
+    "SDICH_SOCKET": str(work / "sdich.sock"),
+    "SDICH_KEYRING": "off",
+}
+
+
+def sdich(*words):
+    done = subprocess.run(
+        [programs / "sdich.exe", *words], env=environment, capture_output=True, text=True, encoding="utf-8", timeout=30
+    )
+    if done.returncode:
+        raise RuntimeError(f"sdich {words}: {done.stderr}")
+    return done.stdout
+
+
+def status():
+    return json.loads(sdich("status", "--json"))
+
+
+def popup_is(field, value):
+    return ((status()["popup"] or {}).get(field)) == value
+
+
+def clipboard(text=None):
+    script = "Get-Clipboard -Raw" if text is None else f"Set-Clipboard '{text}'"
+    script = f"[Console]::OutputEncoding=[Text.Encoding]::UTF8; {script}"
+    done = subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, encoding="utf-8")
+    return done.stdout.strip()
+
+
+def settings(**values):
+    lines = {"language": '"vi"', "appearance": '"dark"', "chain": '["custom"]', **values}
+    text = "".join(f"{name} = {value}\n" for name, value in lines.items())
+    text += f'[providers.custom]\nbase_url = "http://127.0.0.1:{PORT}"\nmodel = "mock"\n'
+    (work / "config").mkdir(exist_ok=True)
+    (work / "config" / "config.toml").write_text(text, encoding="utf-8")
+
+
+class App:
+    """A browser or Notepad with the text, in front, with the size a person would give it."""
+
+    def __init__(self, name, path):
+        self.name = name
+        profile = work / f"profile-{name}"
+        profile.mkdir()
+        page = work / "page.html"
+        page.write_text(PAGE, encoding="utf-8")
+        if name == "notepad":
+            file = work / f"{TITLE}.txt"
+            file.write_text(TEXT)
+            command = [path, file]
+        elif name == "firefox":
+            shutil.copy(root / "tests" / "windows" / "firefox.js", profile / "user.js")
+            command = [path, "-no-remote", "-profile", profile, page]
+        else:
+            command = [path, f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check"]
+            command.append(f"--app=file:///{page.as_posix()}")
+        self.process = subprocess.Popen(
+            command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        )
+        self.window = until(40, lambda: find(TITLE))
+        if not self.window:
+            raise RuntimeError(f"{name} did not open")
+        time.sleep(3)
+        user32.SetWindowPos(self.window, None, 60, 40, 860, 620, 4)
+        time.sleep(1)
+        left, top, right, bottom = area(self.window)
+        click((left + right) / 2, bottom - 120)
+        time.sleep(0.7)
+
+    def select(self):
+        """Drags over the line of text, from behind its end to before its start."""
+        left, top, _, _ = area(self.window)
+        # Where the first line is: below the title, the menu or the address bar.
+        y = top + {"notepad": 90, "firefox": 140}.get(self.name, 86)
+        drag((left + 560, y), (left + (12 if self.name == "notepad" else 30), y))
+
+    def text(self):
+        return (title(self.window).split("|") + [""])[1]
+
+    def close(self):
+        user32.PostMessageW(self.window, 0x10, 0, 0)
+        time.sleep(1)
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.process.pid)], capture_output=True)
+        until(10, lambda: not find(TITLE))
+
+
+def in_front():
+    return user32.GetForegroundWindow()
+
+
+def in_browser(name, path):
+    print(f"== {name}")
+    app = App(name, path)
+    try:
+        clipboard("copied before")
+        check(f"{name}: the app is in front", in_front() == app.window, title(in_front()))
+        app.select()
+        icon = until(5, lambda: surface("sdich-icon"))
+        if not check_there(f"{name}: icons beside the selection", icon):
+            picture(f"{name}-no-icon")
+            return
+        picture(f"{name}-icons", icon, around=130)
+        picture(f"{name}-screen")
+        left, top, right, bottom = area(icon)
+        check(f"{name}: the icons have their size", (right - left, bottom - top) == (60, 28), area(icon))
+        move(left + 12, top + 12)
+        move(left + 14, top + 14)
+        tip = until(3, lambda: surface("sdich-tip"))
+        check_there(f"{name}: the icon tells its name", tip)
+        if tip:
+            picture(f"{name}-tip", icon, tip, around=60)
+        click(left + 14, top + 14)
+        done = until(8, lambda: popup_is("phase", "done"))
+        popup = surface("sdich-popup")
+        if not check_there(f"{name}: a click opens the popup", done and popup):
+            print(json.dumps(status(), ensure_ascii=False))
+            picture(f"{name}-no-popup")
+            return
+        check(f"{name}: the right text", popup_is("source", TEXT), status()["popup"]["source"])
+        check(f"{name}: the app kept the focus", in_front() == app.window, title(in_front()))
+        picture(f"{name}-popup", popup)
+        picture(f"{name}-popup-screen")
+        click_in(popup, 110, -26)
+        replaced = until(5, lambda: app.text() == TRANSLATED)
+        check(f"{name}: Replace changes the text", replaced, title(app.window))
+        check(f"{name}: no Enter, and the page never lost the focus", title(app.window).endswith("|0|0|"))
+        check(f"{name}: the popup says so", until(3, lambda: popup_is("replaced", True)))
+        picture(f"{name}-replaced", popup)
+        gone = until(8, lambda: move(20, 20) or not surface("sdich-popup"))
+        check(f"{name}: the popup goes away", gone)
+        check(f"{name}: the clipboard has its old content", clipboard() == "copied before", clipboard())
+    finally:
+        sdich("close")
+        app.close()
+
+
+def check_there(name, found):
+    check(name, bool(found))
+    return bool(found)
+
+
+def in_notepad():
+    print("== notepad, with the hotkeys")
+    app = App("notepad", "notepad.exe")
+    try:
+        press(CTRL, ord("A"))
+        time.sleep(0.4)
+        press(CTRL, ALT, ord("D"))
+        done = until(8, lambda: popup_is("phase", "done"))
+        popup = surface("sdich-popup")
+        if not check_there("Ctrl+Alt+D opens the popup", done and popup):
+            picture("notepad-no-popup")
+            return
+        check("the right text", popup_is("source", TEXT), status()["popup"]["source"])
+        check("the app kept the focus", in_front() == app.window, title(in_front()))
+        picture("notepad-popup", popup)
+        click_in(popup, 90, 24)
+        check("the languages open", until(2, lambda: popup_is("languages", True)))
+        picture("languages", popup)
+        click_in(popup, 90, 24)
+        click_in(popup, 34, -26)
+        check("Copy fills the clipboard", until(5, lambda: clipboard() == TRANSLATED), clipboard())
+        click_in(popup, -46, 24)
+        check("the popup can be pinned", until(2, lambda: popup_is("pinned", True)))
+        picture("pinned", popup)
+        left, top, _, _ = area(app.window)
+        click(left + 600, top + 500)
+        time.sleep(0.5)
+        check("a pinned popup stays after a click outside", surface("sdich-popup"))
+        click_in(popup, -46, 24)
+        until(2, lambda: popup_is("pinned", False))
+        click(left + 600, top + 500)
+        check("a click outside closes it", until(3, lambda: not surface("sdich-popup")))
+        press(CTRL, ord("A"))
+        time.sleep(0.4)
+        press(CTRL, ALT, ord("R"))
+        check("Ctrl+Alt+R replaces", until(8, lambda: popup_is("replaced", True)), status()["popup"])
+        sdich("close")
+    finally:
+        app.close()
+
+
+def in_window():
+    print("== the window of sdich")
+    press(CTRL, ALT, ord("T"))
+    window = until(8, lambda: user32.FindWindowW(None, "sdich"))
+    if not check_there("Ctrl+Alt+T opens the window", window):
+        picture("no-window")
+        return
+    check("it is in front", until(3, lambda: in_front() == window), title(in_front()))
+    user32.SetWindowPos(window, None, 80, 60, 0, 0, 5)
+    time.sleep(0.5)
+    type_text("Good tools stay out of the way.")
+    wanted = "[dịch] Good tools stay out of the way."
+    check("typed text is translated", until(8, lambda: status()["window"]["text"] == wanted), status()["window"]["text"])
+    picture("window", window, around=0)
+    sdich("providers")
+    time.sleep(1)
+    picture("providers", window, around=0)
+    sdich("settings")
+    origin = client(window)
+    for at, page in enumerate(["general", "translation", "smart", "hotkeys", "appearance", "about"]):
+        # The places from tests/e2e: the first page is at 75, the next one 39 lower.
+        for y in (75 + 39 * at, 64 + 36 * at):
+            click(origin[0] + 60, origin[1] + y)
+            if until(1, lambda: status()["window"]["settings"]["page"] == page):
+                break
+        found = status()["window"]["settings"]["page"]
+        check(f"the page {page}", found == page, found)
+        picture(f"settings-{page}", window, around=0)
+    user32.PostMessageW(window, 0x10, 0, 0)
+    check("the window closes", until(3, lambda: not user32.FindWindowW(None, "sdich")))
+    check("sdich still runs", status()["pid"])
+
+
+def client(window):
+    corner = wintypes.POINT()
+    user32.ClientToScreen(wintypes.HWND(window), ctypes.byref(corner))
+    return corner.x, corner.y
+
+
+def seconds_used(pid):
+    kernel32 = ctypes.windll.kernel32
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    process = wintypes.HANDLE(kernel32.OpenProcess(0x1000, False, pid))
+    times = [wintypes.FILETIME() for _ in range(4)]
+    kernel32.GetProcessTimes(process, *(ctypes.byref(one) for one in times))
+    kernel32.CloseHandle(process)
+    return sum((one.dwHighDateTime << 32) + one.dwLowDateTime for one in times[2:]) / 1e7
+
+
+def lifecycle():
+    print("== start, idle, quit")
+    pid = status()["pid"]
+    move(500, 300)
+    time.sleep(2)
+    before = seconds_used(pid)
+    time.sleep(8)
+    used = seconds_used(pid) - before
+    check("no measurable work while idle for 8 s", used <= 0.02, f"{used:.3f} s of CPU")
+    picture("taskbar")
+    again = subprocess.run([programs / "sdich-daemon.exe"], env=environment, timeout=20)
+    check("a second start ends", again.returncode == 0, again.returncode)
+    window = until(5, lambda: user32.FindWindowW(None, "sdich"))
+    check("and shows the window of the first", window and status()["pid"] == pid)
+    settings(appearance='"light"', language='"en"')
+    sdich("quit")
+    check("quit ends it", until(5, lambda: not running(pid)))
+    sdich("start")
+    sdich("settings")
+    window = until(5, lambda: user32.FindWindowW(None, "sdich"))
+    picture("light", window, around=0)
+    sdich("quit")
+
+
+def running(pid):
+    listed = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
+    return "sdich" in listed
+
+
+BROWSERS = {
+    "chrome": r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    "edge": r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+    "firefox": r"C:\Program Files\Mozilla Firefox\firefox.exe",
+}
+
+
+def main():
+    settings()
+    mock = subprocess.Popen([sys.executable, root / "tests" / "e2e" / "mock.py", str(PORT), str(work)])
+    try:
+        sdich("start")
+        check("sdich starts", status()["pid"])
+        parts = [lambda name=name, path=path: in_browser(name, path) for name, path in BROWSERS.items()]
+        for part in [*parts, in_notepad, in_window, lifecycle]:
+            try:
+                part()
+            except Exception as error:  # The other parts still tell something.
+                check(getattr(part, "__name__", "part"), False, repr(error))
+                picture(f"error-{len(failed)}")
+    finally:
+        try:
+            sdich("quit")
+        except Exception:
+            pass
+        mock.kill()
+    print(f"{len(failed)} checks failed" if failed else "all checks passed")
+    return 1 if failed else 0
+
+
+sys.exit(main())

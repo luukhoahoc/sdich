@@ -4,9 +4,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::Result;
 
-use crate::ActiveWindow;
-use crate::clipboard;
-use crate::hyprland::Hyprland;
+use crate::{ActiveWindow, Desktop, clipboard};
 
 /// How long the app gets to read the clipboard before the old content comes back.
 const READ_TIME: Duration = Duration::from_millis(350);
@@ -26,29 +24,29 @@ pub fn keep_outer_space(selected: &str, translated: &str) -> String {
     format!("{}{translated}{}", &selected[..start], &selected[end..])
 }
 
-fn has_focus(hyprland: &Hyprland, window: &ActiveWindow) -> Result<bool> {
-    Ok(hyprland
+fn has_focus(desktop: &Desktop, window: &ActiveWindow) -> Result<bool> {
+    Ok(desktop
         .active_window()?
         .is_some_and(|now| now.address == window.address))
 }
 
 /// Pastes `translated` when the same window still has focus and the same text is still selected.
-/// Never presses Enter. The clipboard gets its old content back.
+/// Never presses Enter, and must not be used in a terminal. The clipboard gets its old content back.
 pub fn paste_over(
-    hyprland: &Hyprland,
+    desktop: &Desktop,
     window: &ActiveWindow,
     selected: &str,
     translated: &str,
 ) -> Result<std::result::Result<(), Refusal>> {
-    if !has_focus(hyprland, window)? {
+    if !has_focus(desktop, window)? {
         return Ok(Err(Refusal::WindowChanged));
     }
-    if clipboard::selection()?.as_deref() != Some(selected) {
+    if desktop.selection(true)?.text().as_deref() != Some(selected) {
         return Ok(Err(Refusal::SelectionChanged));
     }
     let text = keep_outer_space(selected, translated);
     let saved = clipboard::save()?;
-    let outcome = paste_through_clipboard(hyprland, window, &text);
+    let outcome = paste_through_clipboard(desktop, window, &text);
     // Runs after a failure too. Something copied in the meantime belongs to the user and stays.
     let still_ours = clipboard::text().map_or(true, |now| now.as_deref() == Some(text.as_str()));
     if still_ours {
@@ -58,7 +56,7 @@ pub fn paste_over(
 }
 
 fn paste_through_clipboard(
-    hyprland: &Hyprland,
+    desktop: &Desktop,
     window: &ActiveWindow,
     text: &str,
 ) -> Result<std::result::Result<(), Refusal>> {
@@ -68,10 +66,10 @@ fn paste_through_clipboard(
         std::thread::sleep(Duration::from_millis(10));
     }
     // Checked again as late as possible: saving the clipboard took time.
-    if !has_focus(hyprland, window)? {
+    if !has_focus(desktop, window)? {
         return Ok(Err(Refusal::WindowChanged));
     }
-    hyprland.paste()?;
+    desktop.paste()?;
     std::thread::sleep(READ_TIME);
     Ok(Ok(()))
 }

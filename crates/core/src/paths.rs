@@ -22,12 +22,30 @@ fn xdg_state() -> PathBuf {
     env_path("XDG_STATE_HOME").unwrap_or_else(|| home().join(".local/state"))
 }
 
+/// The folder where programs keep settings.
+fn settings() -> PathBuf {
+    if cfg!(windows) {
+        env_path("APPDATA").unwrap_or_else(|| home().join("AppData/Roaming"))
+    } else {
+        xdg_config()
+    }
+}
+
+/// The folder for what belongs to this machine only.
+fn local() -> PathBuf {
+    if cfg!(windows) {
+        env_path("LOCALAPPDATA").unwrap_or_else(|| home().join("AppData/Local"))
+    } else {
+        xdg_state()
+    }
+}
+
 pub fn config_dir() -> PathBuf {
-    env_path("SDICH_CONFIG_DIR").unwrap_or_else(|| xdg_config().join("sdich"))
+    env_path("SDICH_CONFIG_DIR").unwrap_or_else(|| settings().join("sdich"))
 }
 
 pub fn state_dir() -> PathBuf {
-    env_path("SDICH_STATE_DIR").unwrap_or_else(|| xdg_state().join("sdich"))
+    env_path("SDICH_STATE_DIR").unwrap_or_else(|| local().join("sdich"))
 }
 
 pub fn hypr_config_dir() -> PathBuf {

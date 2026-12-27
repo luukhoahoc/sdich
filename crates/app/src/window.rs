@@ -12,10 +12,10 @@ use gpui_kit::component::{ActiveTheme as _, Disableable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use sdich_core::translator::Translator;
-use sdich_platform::hyprland::Hyprland;
 use serde_json::{Value, json};
 
 use crate::daemon::{self, Daemon};
+use crate::hotkeys::Keys;
 use crate::popup::Phase;
 use crate::providers::ProvidersView;
 use crate::settings::SettingsView;
@@ -79,7 +79,7 @@ pub fn options(cx: &App) -> WindowOptions {
             title: Some("sdich".into()),
             ..TitlebarOptions::default()
         }),
-        // Hyprland draws the frame.
+        // The desktop draws the frame.
         window_decorations: Some(WindowDecorations::Server),
         ..WindowOptions::default()
     }
@@ -89,7 +89,7 @@ impl MainWindow {
     pub fn new(
         daemon: WeakEntity<Daemon>,
         translator: Arc<Translator>,
-        hyprland: Hyprland,
+        keys: Keys,
         tab: Tab,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -101,8 +101,7 @@ impl MainWindow {
             }
         });
         let providers = cx.new(|cx| ProvidersView::new(translator.clone(), window, cx));
-        let settings =
-            cx.new(|cx| SettingsView::new(daemon, translator.clone(), hyprland, window, cx));
+        let settings = cx.new(|cx| SettingsView::new(daemon, translator.clone(), keys, window, cx));
         let mut this = Self {
             translator,
             tab,

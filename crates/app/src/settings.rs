@@ -16,13 +16,12 @@ use gpui_kit::*;
 use sdich_core::config::{Appearance, Config, Ui};
 use sdich_core::smart::{Style, Tone};
 use sdich_core::translator::Translator;
-use sdich_core::{lang, ocr, paths};
-use sdich_platform::hyprland::Hyprland;
+use sdich_core::{lang, ocr};
 use serde_json::{Value, json};
 
 use crate::choice::{Choice, Choices};
 use crate::daemon::Daemon;
-use crate::hotkeys;
+use crate::hotkeys::Keys;
 use crate::hotkeys_view::HotkeysView;
 use crate::text::{self, tr};
 
@@ -125,7 +124,11 @@ impl Field {
             // Each language has its own name, so it is found in a foreign interface.
             Self::Language => numbered(["Tiếng Việt", "English"]),
             Self::Theme => numbered([
-                tr("Follow Omarchy", "Theo Omarchy"),
+                if cfg!(target_os = "linux") {
+                    tr("Follow Omarchy", "Theo Omarchy")
+                } else {
+                    tr("Follow Windows", "Theo Windows")
+                },
                 tr("Light", "Sáng"),
                 tr("Dark", "Tối"),
             ]),
@@ -212,6 +215,7 @@ pub struct SettingsView {
     prompt: Entity<TextareaState>,
     /// Installed Tesseract packs.
     packs: Vec<String>,
+    keys: Keys,
     hotkeys: Entity<HotkeysView>,
     message: Option<Result<(), String>>,
     /// Why sdich cannot start with the session.
@@ -248,7 +252,7 @@ impl SettingsView {
     pub fn new(
         daemon: WeakEntity<Daemon>,
         translator: Arc<Translator>,
-        hyprland: Hyprland,
+        keys: Keys,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -290,7 +294,7 @@ impl SettingsView {
             InputEvent::Blur | InputEvent::PressEnter { .. } => this.save_typed(cx),
             _ => {}
         };
-        let hotkeys = cx.new(|cx| HotkeysView::new(hyprland, window, cx));
+        let hotkeys = cx.new(|cx| HotkeysView::new(keys.clone(), window, cx));
         // Its message is shown below the page.
         changes.push(cx.observe(&hotkeys, |_, _, cx| cx.notify()));
         changes.push(cx.subscribe(&never_in, move |this, _, event, cx| typed(this, event, cx)));
@@ -304,6 +308,7 @@ impl SettingsView {
             never_in,
             prompt,
             packs: Vec::new(),
+            keys,
             hotkeys,
             message: None,
             setup_problem: None,
@@ -323,14 +328,16 @@ impl SettingsView {
         let never_in = self.config.icon_never_in.join(", ");
         self.never_in
             .update(cx, |input, cx| input.set_value(never_in, window, cx));
-        cx.spawn(async move |this, cx| {
-            let packs = cx.background_spawn(async { ocr::installed() }).await;
-            let _ = this.update(cx, |this, cx| {
-                this.packs = packs;
-                cx.notify();
-            });
-        })
-        .detach();
+        if cfg!(target_os = "linux") {
+            cx.spawn(async move |this, cx| {
+                let packs = cx.background_spawn(async { ocr::installed() }).await;
+                let _ = this.update(cx, |this, cx| {
+                    this.packs = packs;
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
         cx.notify();
     }
 
@@ -403,11 +410,10 @@ impl SettingsView {
     /// The line in the setup file must ask for this setting, and an older one does not.
     fn set_autostart(&mut self, on: bool, cx: &mut Context<Self>) {
         self.change(move |config| config.autostart = on, cx);
+        let keys = self.keys.clone();
         cx.spawn(async move |this, cx| {
             let done = cx
-                .background_spawn(
-                    async move { hotkeys::follow_session(&paths::hypr_config_dir(), on) },
-                )
+                .background_spawn(async move { keys.follow_session(on) })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.setup_problem = done.err();
@@ -548,10 +554,17 @@ impl SettingsView {
                 page.child(
                     self.row(
                         tr("Never show them in", "Không hiện icon trong"),
-                        tr(
-                            "Window classes, separated by commas",
-                            "Tên lớp cửa sổ, cách nhau bằng dấu phẩy",
-                        ),
+                        if cfg!(target_os = "linux") {
+                            tr(
+                                "Window classes, separated by commas",
+                                "Tên lớp cửa sổ, cách nhau bằng dấu phẩy",
+                            )
+                        } else {
+                            tr(
+                                "Names of programs, separated by commas",
+                                "Tên chương trình, cách nhau bằng dấu phẩy",
+                            )
+                        },
                         cx,
                     )
                     .child(
@@ -562,24 +575,34 @@ impl SettingsView {
                     ),
                 )
             })
-            .child(
-                self.row(
-                    tr("Languages in pictures", "Ngôn ngữ trong ảnh"),
-                    tr(
-                        "Tesseract packs on this machine",
-                        "Các gói Tesseract trên máy này",
-                    ),
-                    cx,
+            // Only Linux can read a screen region so far.
+            .when(cfg!(target_os = "linux"), |page| {
+                page.child(
+                    self.row(
+                        tr("Languages in pictures", "Ngôn ngữ trong ảnh"),
+                        tr(
+                            "Tesseract packs on this machine",
+                            "Các gói Tesseract trên máy này",
+                        ),
+                        cx,
+                    )
+                    .child(self.ocr_packs(cx)),
                 )
-                .child(self.ocr_packs(cx)),
-            )
+            })
             .child(
                 self.row(
                     tr("Start with the session", "Chạy cùng phiên đăng nhập"),
-                    tr(
-                        "When off, the first hotkey starts it",
-                        "Khi tắt, phím tắt đầu tiên sẽ khởi động sdich",
-                    ),
+                    if cfg!(target_os = "linux") {
+                        tr(
+                            "When off, the first hotkey starts it",
+                            "Khi tắt, phím tắt đầu tiên sẽ khởi động sdich",
+                        )
+                    } else {
+                        tr(
+                            "Hotkeys work only while sdich runs",
+                            "Phím tắt chỉ chạy khi sdich đang mở",
+                        )
+                    },
                     cx,
                 )
                 .child(

@@ -1,4 +1,4 @@
-//! What sdich needs from the desktop. Hyprland on Linux is the only one so far.
+//! What sdich needs from the desktop: Hyprland on Linux, and Windows. Both offer the same names.
 
 pub mod placement;
 
@@ -10,12 +10,17 @@ pub mod clipboard;
 pub mod hyprland;
 #[cfg(target_os = "macos")]
 pub mod macos;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 pub mod replace;
 #[cfg(target_os = "linux")]
 pub mod watch;
 #[cfg(windows)]
 pub mod windows;
+
+#[cfg(target_os = "linux")]
+pub use hyprland::{ClickWatch, Hyprland as Desktop};
+#[cfg(windows)]
+pub use windows::{ClickWatch, Desktop, clipboard, watch};
 
 /// A position in the space all monitors share, in logical pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -40,6 +45,16 @@ impl Monitor {
             && point.y >= self.y
             && point.y < self.y + self.height
     }
+}
+
+/// What happened to the selected text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Change {
+    Gone,
+    Selected {
+        /// The mouse moved over text, so something is selected even when the app does not tell it.
+        over_text: bool,
+    },
 }
 
 /// What an app tells about its selected text.

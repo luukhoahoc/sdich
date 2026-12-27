@@ -12,6 +12,30 @@ use crate::smart::{Keep, Smart};
 pub const FILE: &str = "config.toml";
 /// Languages kept at the top of the list in the popup.
 const RECENT: usize = 3;
+#[cfg(not(windows))]
+const TERMINALS: [&str; 6] = [
+    "kitty",
+    "com.mitchellh.ghostty",
+    "ghostty",
+    "alacritty",
+    "foot",
+    "org.wezfurlong.wezterm",
+];
+/// Names of programs.
+#[cfg(windows)]
+const TERMINALS: [&str; 11] = [
+    "windowsterminal",
+    "openconsole",
+    "conhost",
+    "cmd",
+    "powershell",
+    "pwsh",
+    "alacritty",
+    "wezterm-gui",
+    "mintty",
+    "putty",
+    "warp",
+];
 
 /// Language of the interface.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,7 +62,7 @@ impl Ui {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Appearance {
-    /// The colours of the Omarchy theme.
+    /// The colours of the Omarchy theme, or light and dark as Windows has them.
     #[default]
     Omarchy,
     Light,
@@ -78,8 +102,11 @@ pub struct Config {
     /// Moves and fades parts of the interface.
     pub motion: bool,
     pub notifications: bool,
-    /// Starts with the desktop session.
+    /// Starts with the desktop session. On Windows a person turns it on.
     pub autostart: bool,
+    /// Commands and their keys, where sdich registers them itself.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub hotkeys: BTreeMap<String, String>,
     /// What an AI provider must leave as it is.
     pub keep: Keep,
     pub smart: Smart,
@@ -110,16 +137,7 @@ impl Default for Config {
             second: "en".into(),
             chain: vec!["google".into()],
             ocr_lang: "eng".into(),
-            terminals: [
-                "kitty",
-                "com.mitchellh.ghostty",
-                "ghostty",
-                "alacritty",
-                "foot",
-                "org.wezfurlong.wezterm",
-            ]
-            .map(String::from)
-            .to_vec(),
+            terminals: TERMINALS.map(String::from).to_vec(),
             icon: true,
             replace_icon: true,
             icon_never_in: Vec::new(),
@@ -130,7 +148,8 @@ impl Default for Config {
             appearance: Appearance::default(),
             motion: true,
             notifications: true,
-            autostart: true,
+            autostart: cfg!(not(windows)),
+            hotkeys: BTreeMap::new(),
             keep: Keep::default(),
             smart: Smart::default(),
             providers: BTreeMap::new(),
@@ -217,8 +236,11 @@ impl Config {
 
     /// The chosen language of the interface, or the one of the system.
     pub fn ui(&self) -> Ui {
-        self.language
-            .unwrap_or_else(|| Ui::of_system(|name| std::env::var(name).ok()))
+        #[cfg(not(windows))]
+        let system = |name: &str| std::env::var(name).ok();
+        #[cfg(windows)]
+        let system = |_: &str| sys_locale::get_locale();
+        self.language.unwrap_or_else(|| Ui::of_system(system))
     }
 
     pub fn remember_language(&mut self, code: &str) {
@@ -310,7 +332,8 @@ tail = "x9Qa"
         assert!(config.icon && config.replace_icon && config.icon_never_in.is_empty());
         assert!(!config.smart.on && config.replace_into.is_none());
         assert!(config.keep.lines && config.keep.links && config.keep.code);
-        assert!(config.autostart && config.appearance == Appearance::Omarchy);
+        assert!(config.autostart == cfg!(not(windows)));
+        assert!(config.appearance == Appearance::Omarchy);
         assert_eq!(config.chain, ["groq", "google"]);
         assert_eq!(config.providers["groq"].keys[0].tail, "x9Qa");
     }

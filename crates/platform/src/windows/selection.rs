@@ -111,7 +111,7 @@ pub fn copy() -> Result<Selection> {
     let text = clipboard::text();
     clipboard::restore(saved)?;
     Ok(match text? {
-        Some(text) => Selection::Copied(text.replace("\r\n", "\n")),
+        Some(text) => Selection::Copied(text),
         None => Selection::Nothing,
     })
 }

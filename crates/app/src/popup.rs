@@ -5,15 +5,15 @@ use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _,
 };
-use gpui_kit::layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use sdich_core::lang;
 use sdich_core::translator::Translation;
-use sdich_platform::placement::{Placement, Side};
+use sdich_platform::placement::Side;
 use serde_json::{Value, json};
 
 use crate::daemon::{self, Daemon};
+use crate::surface::Surface;
 use crate::text::{self, tr};
 
 pub const WIDTH: f32 = 420.0;
@@ -74,54 +74,23 @@ pub struct Popup {
     pub edited: bool,
     /// Stays after a click outside, and shows the next translation too.
     pub pinned: bool,
-    placement: Placement,
+    surface: Surface,
     copied: bool,
 }
 
 /// The name of the popup in the compositor.
 pub const NAMESPACE: &str = "sdich-popup";
 
-pub fn options(placement: Placement, display: Option<DisplayId>) -> WindowOptions {
-    let height = FIRST_HEIGHT.min(placement.max_height);
-    surface(NAMESPACE, placement, size(px(WIDTH), px(height)), display)
-}
-
-/// A surface above the windows that never takes the keyboard.
-pub fn surface(
-    namespace: &str,
-    placement: Placement,
-    size: Size<Pixels>,
-    display: Option<DisplayId>,
-) -> WindowOptions {
-    let (edge, top, bottom) = match placement.side {
-        Side::Below => (Anchor::TOP, placement.margin, 0.0),
-        Side::Above => (Anchor::BOTTOM, 0.0, placement.margin),
-    };
-    WindowOptions {
-        titlebar: None,
-        focus: false,
-        display_id: display,
-        window_background: WindowBackgroundAppearance::Transparent,
-        window_bounds: Some(WindowBounds::Windowed(Bounds {
-            origin: Point::default(),
-            size,
-        })),
-        kind: WindowKind::LayerShell(LayerShellOptions {
-            namespace: namespace.to_string(),
-            layer: Layer::Overlay,
-            anchor: edge | Anchor::LEFT,
-            // Ignore the space the bar reserves, or every margin would be off by its height.
-            exclusive_zone: Some(px(-1.0)),
-            exclusive_edge: None,
-            margin: Some((px(top), px(0.0), px(bottom), px(placement.left))),
-            keyboard_interactivity: KeyboardInteractivity::None,
-        }),
-        ..WindowOptions::default()
-    }
+/// The size before the content is measured.
+pub fn first_size(surface: &Surface) -> Size<Pixels> {
+    size(
+        px(WIDTH),
+        px(FIRST_HEIGHT.min(surface.placement.max_height)),
+    )
 }
 
 impl Popup {
-    pub fn new(daemon: WeakEntity<Daemon>, placement: Placement) -> Self {
+    pub fn new(daemon: WeakEntity<Daemon>, surface: Surface) -> Self {
         Self {
             daemon,
             source: String::new(),
@@ -134,7 +103,7 @@ impl Popup {
             editable: false,
             edited: false,
             pinned: false,
-            placement,
+            surface,
             copied: false,
         }
     }
@@ -467,7 +436,7 @@ impl Render for Popup {
             .relative()
             .flex_none()
             .w_full()
-            .max_h(px(self.placement.max_height))
+            .max_h(px(self.surface.placement.max_height))
             .flex()
             .flex_col()
             .gap_2()
@@ -489,13 +458,14 @@ impl Render for Popup {
                 .child(self.footer(cx)),
         };
         // Makes the surface exactly as high as the card, so no click lands on empty space.
+        let surface = self.surface.clone();
         let card = card.child(
             canvas(
-                |bounds, window, cx| {
+                move |bounds, window, cx| {
                     let wanted = bounds.size.height.ceil();
                     if (window.viewport_size().height - wanted).abs() > px(0.5) {
                         window.defer(cx, move |window, _| {
-                            window.resize(size(px(WIDTH), wanted));
+                            surface.resize(size(px(WIDTH), wanted), window);
                         });
                     }
                 },
@@ -512,7 +482,7 @@ impl Render for Popup {
             .flex()
             .flex_col()
             .font_family(cx.theme().font_family.clone());
-        match self.placement.side {
+        match self.surface.placement.side {
             Side::Below => column.justify_start(),
             Side::Above => column.justify_end(),
         }

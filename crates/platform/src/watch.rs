@@ -5,6 +5,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use crate::Change;
+
 /// A new watcher reports the selection that is already there. That one is old.
 const OLD_NEWS: Duration = Duration::from_millis(500);
 /// A watcher that lived this long was healthy, so the next one starts soon.
@@ -31,9 +33,9 @@ impl Drop for Watcher {
     }
 }
 
-/// Calls `changed` after every change, with whether there is text that may be shown. A password
-/// manager marks its text as sensitive, and that counts as no text.
-pub fn start(changed: impl Fn(bool) + Send + 'static) -> Watcher {
+/// Calls `changed` after every change. A password manager marks its text as sensitive, and that
+/// counts as no text.
+pub fn start(changed: impl Fn(Change) + Send + 'static) -> Watcher {
     let state = Arc::new(Mutex::new(State::default()));
     let shared = state.clone();
     // The kernel ends the child together with this thread, so it cannot outlive a crash.
@@ -45,7 +47,10 @@ pub fn start(changed: impl Fn(bool) + Send + 'static) -> Watcher {
             if let Some(output) = spawn(&shared) {
                 for line in BufReader::new(output).lines().map_while(Result::ok) {
                     if started.elapsed() > OLD_NEWS {
-                        changed(line == "data");
+                        changed(match line.as_str() {
+                            "data" => Change::Selected { over_text: false },
+                            _ => Change::Gone,
+                        });
                     }
                 }
             }

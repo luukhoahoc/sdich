@@ -10,7 +10,7 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
 
-use crate::{ActiveWindow, Monitor, Point};
+use crate::{ActiveWindow, Monitor, Point, Selection, clipboard};
 
 #[derive(Clone)]
 pub struct Hyprland {
@@ -132,7 +132,27 @@ impl Hyprland {
             .with_context(|| format!("unexpected answer to {name}"))
     }
 
-    pub fn pointer(&self) -> Result<Point> {
+    /// The pointer and the monitor it is on.
+    pub fn pointer(&self) -> Result<(Point, Monitor)> {
+        let pointer = self.pointer_position()?;
+        let monitors = self.monitors()?;
+        let monitor = monitors
+            .iter()
+            .find(|monitor| monitor.contains(pointer))
+            .or(monitors.first())
+            .context("Hyprland gave no monitors")?;
+        Ok((pointer, monitor.clone()))
+    }
+
+    /// Wayland keeps the selected text, so it is never copied.
+    pub fn selection(&self, _may_copy: bool) -> Result<Selection> {
+        Ok(match clipboard::selection()? {
+            Some(text) => Selection::Told(text),
+            None => Selection::Nothing,
+        })
+    }
+
+    fn pointer_position(&self) -> Result<Point> {
         let value = self.json("cursorpos")?;
         match (value["x"].as_f64(), value["y"].as_f64()) {
             (Some(x), Some(y)) => Ok(Point {
@@ -143,7 +163,7 @@ impl Hyprland {
         }
     }
 
-    pub fn monitors(&self) -> Result<Vec<Monitor>> {
+    fn monitors(&self) -> Result<Vec<Monitor>> {
         let value = self.json("monitors")?;
         let list = value.as_array().context("Hyprland gave no monitors")?;
         Ok(list.iter().filter_map(parse_monitor).collect())

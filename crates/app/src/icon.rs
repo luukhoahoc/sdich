@@ -6,12 +6,11 @@ use gpui_kit::component::{ActiveTheme as _, Icon as Glyph, Sizable as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use sdich_core::config::Config;
-use sdich_platform::placement::Placement;
 
 use crate::daemon::Daemon;
 use crate::hotkeys::Hotkeys;
+use crate::style;
 use crate::text::tr;
-use crate::{popup, style};
 
 /// Space between the two icons.
 const GAP: f32 = 4.0;
@@ -68,16 +67,6 @@ pub fn width(size: u32, both: bool) -> f32 {
     } else {
         size as f32
     }
-}
-
-pub fn options(
-    placement: Placement,
-    width: f32,
-    height: u32,
-    display: Option<DisplayId>,
-) -> WindowOptions {
-    let size = size(px(width), px(height as f32));
-    popup::surface("sdich-icon", placement, size, display)
 }
 
 impl Icon {
@@ -221,11 +210,6 @@ fn tip_width(label: &SharedString, window: &Window, cx: &App) -> f32 {
         .text_system()
         .shape_line(label.clone(), size, &[run], None);
     f32::from(line.width).ceil() + 2.0 * TIP_PADDING + 2.0
-}
-
-pub fn tip_options(placement: Placement, width: f32, display: Option<DisplayId>) -> WindowOptions {
-    let size = size(px(width), px(TIP_HEIGHT));
-    popup::surface("sdich-tip", placement, size, display)
 }
 
 impl Render for Tip {

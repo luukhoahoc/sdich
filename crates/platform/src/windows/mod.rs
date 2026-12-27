@@ -3,24 +3,145 @@
 #![allow(unsafe_code)]
 
 pub mod clipboard;
+pub mod hotkeys;
 pub mod input;
+mod mouse;
 pub mod selection;
+pub mod session;
+pub mod watch;
 
 use std::ffi::c_void;
 
 use anyhow::{Result, bail};
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
+};
 use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
 };
+use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowThreadProcessId,
-    MA_NOACTIVATE, SetWindowLongPtrW, WM_MOUSEACTIVATE, WS_EX_NOACTIVATE,
+    GA_ROOT, GWL_EXSTYLE, GetAncestor, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW,
+    GetWindowThreadProcessId, InternalGetWindowText, MA_NOACTIVATE, SWP_NOACTIVATE, SWP_NOZORDER,
+    SetWindowLongPtrW, SetWindowPos, USER_DEFAULT_SCREEN_DPI, WM_MOUSEACTIVATE, WS_EX_NOACTIVATE,
+    WindowFromPoint,
 };
 use windows::core::PWSTR;
 
-use crate::{ActiveWindow, Point};
+use crate::{ActiveWindow, Monitor, Point, Selection};
+
+/// The desktop of Windows. Everything is asked for when it is needed.
+#[derive(Clone)]
+pub struct Desktop;
+
+/// Watches for clicks until it is dropped.
+pub struct ClickWatch {
+    _listener: mouse::Listener,
+}
+
+impl Desktop {
+    pub fn discover() -> Result<Self> {
+        Ok(Self)
+    }
+
+    /// The pointer and the monitor it is on, without the taskbar. Both are in the logical pixels of
+    /// that monitor.
+    pub fn pointer(&self) -> Result<(Point, Monitor)> {
+        let mut at = POINT::default();
+        let mut info = MONITORINFO {
+            cbSize: size_of::<MONITORINFO>() as u32,
+            ..MONITORINFO::default()
+        };
+        let (mut dpi, mut dpi_y) = (0, 0);
+        let monitor = unsafe {
+            GetCursorPos(&mut at)?;
+            let monitor = MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST);
+            GetMonitorInfoW(monitor, &mut info).ok()?;
+            GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y)?;
+            monitor
+        };
+        let scale = dpi as f32 / USER_DEFAULT_SCREEN_DPI as f32;
+        let area = info.rcWork;
+        let monitor = Monitor {
+            name: (monitor.0 as u64).to_string(),
+            x: area.left as f32 / scale,
+            y: area.top as f32 / scale,
+            width: (area.right - area.left) as f32 / scale,
+            height: (area.bottom - area.top) as f32 / scale,
+        };
+        let pointer = Point {
+            // The pointer may be on the taskbar.
+            x: at.x.clamp(area.left, area.right) as f32 / scale,
+            y: at.y.clamp(area.top, area.bottom) as f32 / scale,
+        };
+        Ok((pointer, monitor))
+    }
+
+    pub fn active_window(&self) -> Result<Option<ActiveWindow>> {
+        Ok(active_window())
+    }
+
+    /// `may_copy` must be false for a terminal: Ctrl+C stops the program that runs there.
+    pub fn selection(&self, may_copy: bool) -> Result<Selection> {
+        selection::read(may_copy)
+    }
+
+    pub fn paste(&self) -> Result<()> {
+        input::paste()
+    }
+
+    /// Calls `clicked` for every mouse press outside the window of sdich with this title.
+    pub fn watch_clicks_outside(
+        &self,
+        title: &'static str,
+        clicked: impl Fn() + Send + 'static,
+    ) -> Result<ClickWatch> {
+        let listener = mouse::listen(move |press| {
+            let inside = || is_own_window(press.at) && title_at(press.at) == title;
+            if press.button != mouse::Button::LeftUp && !inside() {
+                clicked();
+            }
+        })?;
+        Ok(ClickWatch {
+            _listener: listener,
+        })
+    }
+}
+
+fn window_at(point: POINT) -> HWND {
+    unsafe { GetAncestor(WindowFromPoint(point), GA_ROOT) }
+}
+
+fn is_own_window(point: POINT) -> bool {
+    let mut id = 0;
+    unsafe { GetWindowThreadProcessId(window_at(point), Some(&mut id)) };
+    id == std::process::id()
+}
+
+/// Reads the title without asking the window, which could be busy.
+fn title_at(point: POINT) -> String {
+    let mut title = [0u16; 64];
+    let length = unsafe { InternalGetWindowText(window_at(point), &mut title) };
+    String::from_utf16_lossy(&title[..length as usize])
+}
+
+/// Moves and resizes a window, in physical pixels. It does not become active.
+pub fn move_window(window: isize, x: i32, y: i32, width: i32, height: i32) -> Result<()> {
+    unsafe {
+        SetWindowPos(
+            HWND(window as *mut c_void),
+            None,
+            x,
+            y,
+            width,
+            height,
+            SWP_NOACTIVATE | SWP_NOZORDER,
+        )?;
+    }
+    Ok(())
+}
 
 /// The pointer in physical pixels.
 pub fn pointer() -> Result<Point> {
