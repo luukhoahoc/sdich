@@ -1,0 +1,12 @@
+{
+  "slug": "foxtran-parity",
+  "level": "standard",
+  "run_id": "dd448bb2",
+  "approvals": {
+    "direction": {
+      "quote": "Oki duyệt nhé, làm luôn đi",
+      "at": "2026-12-27T00:10:23+07:00",
+      "sha256": "a2874e4a42c4ba665a6ad6a3e9d2eea633ac8aa92aedbdde3383938fc48f2645"
+    }
+  }
+}

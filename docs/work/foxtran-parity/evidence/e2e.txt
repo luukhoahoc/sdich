@@ -1,0 +1,123 @@
+2026-12-27, all scripts of tests/e2e in one run of nested.sh (exit 0), then providers.py (exit 0).
+cc2a8879c1b8ad5c82d5a312f1f914b10f541955912d16b6316f029a0065f316  target/release/sdich
+b55d2165d559949e26abbc51d4fd22949a2bf4bc94c28e33b18e74e3a3d85e91  target/release/sdich-daemon
+
+== selection
+ok: AC-1 the popup shows the translation
+ok: AC-2 the active window stayed 0x5646e1918750
+ok: AC-5 the same hotkey closes the popup
+ok: AC-5 a new translation takes the place of the old popup
+== placement
+ok: AC-3 pointer 700 400: [272,251,420,137]
+ok: AC-3 pointer 1090 400: [662,251,420,137]
+ok: AC-3 pointer 700 724: [272,575,420,137]
+ok: AC-3 pointer 1090 724: [662,575,420,137]
+ok: AC-3 pointer 10 40: [18,52,420,137]
+== latency
+AC-4 median 30 ms, fastest 28, slowest 50
+daemon memory: Rss: 166 MB  Pss: 87 MB  
+== replace
+ok: AC-7 exactly the selection was replaced, no Enter, clipboard kept
+ok: AC-8 nothing was pasted after the focus moved
+ok: AC-9 a terminal gets the popup and no paste
+== input
+ok: AC-10 typed text was translated
+== buttons
+ok: AC-5 the popup's Copy button works and the focus stays
+ok: AC-5 the close button closes the popup
+ok: AC-10 the window's Copy button works
+== theme
+ok: AC-23 the open window changed colours after 988 ms
+== region
+ok: AC-13 the region was read and translated
+ok: the picture was deleted
+== secrets
+ok: AC-20 the key was only in the keyring, and is deleted again
+ok: AC-22 the log has 1 line(s) and no text
+== lifecycle
+ok: without a selection the popup says so
+ok: nine quick presses leave one popup
+ok: a late answer does not reopen a closed popup
+ok: a changed selection is not overwritten
+ok: an image in the clipboard survives a replacement
+ok: a long text stays on the screen
+ok: one window, and it opens again after closing
+ok: the daemon survives restarts, a crash and a double start
+ok: parity AC-20 the switch stops the start with the session, and a command still starts sdich
+ok: a dead provider is named: No provider answered. Custom: unreachable (connection failed)
+== icon
+ok: AC-7 the idle daemon and watcher used 0 CPU ticks in 8 s
+ok: AC-1 the icon opened 267 ms after a mouse selection and the focus stayed
+ok: AC-4 no request and no log line before the click
+ok: parity AC-1 both icons show side by side
+ok: AC-3 a click on the icon opened the popup with the translation of 'n idle window draws nothing.'
+ok: AC-1 the icon is whole on the screen at the edges
+ok: AC-1 the slowest of 10 icons took 298 ms
+ok: AC-2 20 quick changes opened one icon
+ok: AC-5 the icon left after 3985 ms
+ok: AC-5 the icon left when the selection was cleared
+ok: AC-5 a new selection takes the old icon away and gets its own
+ok: AC-5 the hotkey takes the icon away
+ok: AC-5 the icon left when another window got the focus
+ok: AC-6 no icon for one letter, a number and sensitive text
+ok: AC-6 no icon in the app 'yad' while it is in the list
+ok: AC-6 no icon in the window of sdich
+ok: AC-8 a killed watcher starts again
+ok: parity AC-2 the replace icon replaced exactly the selection and the clipboard stayed
+ok: parity AC-1 no watcher runs while both icons are off, and the hotkey works
+ok: parity AC-1 each switch hides its own icon, and the size follows the setting
+ok: parity AC-3 a terminal gets only the read icon
+ok: AC-8 the watcher ends with a killed daemon
+sdich is running
+ok: AC-8 the watcher starts once setpriv is installed
+2026/12/27 07:43:07 socat[1227574] W exiting on signal 15
+== models
+ok: AC-9 a model found by typing is saved and is in the next request
+ok: AC-9 the list has no speech model
+ok: AC-10 Automatic uses the model shown in brackets
+ok: AC-11 the reason is shown: server error (500)
+ok: AC-11 a typed model name is saved and used
+== settings
+ok: AC-12 the target language is saved and used
+ok: AC-12 the same second language swaps the two
+ok: parity: the language for replacing is saved
+ok: parity AC-6 an edited prompt is saved while typing, and Reset brings the default back
+ok: AC-12 the list of apps is saved while typing
+ok: AC-12 a second OCR language is saved
+ok: AC-12 the icon switch starts and stops the watcher
+ok: parity: the switches for the session and the messages are saved
+ok: parity AC-18 motion False, icons 40 px, colours dark
+ok: AC-12 keys, providers, order and terminals stayed the same
+ok: AC-12 text typed just before the window closes is saved
+ok: parity AC-16 the interface changes to Vietnamese without a restart
+== click-outside
+ok: a click inside keeps the popup
+ok: a click outside closes the popup and leaves no mouse bind
+ok: the same press selects 'n idle window dra' in the window below
+ok: a right click outside closes it too
+ok: it closes with Super held, and the Super bind of the user still runs
+ok: it closes while loading, and the late answer does not bring it back
+ok: no mouse bind stays after quick use or after quitting with an open popup
+ok: after a crash the binds remove themselves, and the next popup works
+ok: it works the same on a second monitor at 3000,100
+2026/12/27 07:43:54 socat[1244033] W exiting on signal 15
+== popup
+ok: AC-9 the popup shows the original, and a picked language counts for that text only
+ok: AC-10 a pinned popup stays after a click outside and takes the next text
+ok: AC-11 a retry asks the resting provider again
+== smart
+ok: AC-4 a replace sends style, tone and language, and reading does not
+ok: AC-6 an edited prompt belongs to one style and survives a restart
+ok: AC-7 English text is corrected with smart editing and left alone without it
+ok: AC-5 nothing is pasted when no AI provider answers
+== hotkeys
+ok: AC-17 a new hotkey works at once, and only its text changed
+ok: AC-17 the old hotkey is free again
+ok: AC-17 a key of sdich itself is refused: Not changed. SUPER + Y is used by: Open the window
+ok: AC-17 a key of another action is refused: Not changed. SUPER + CTRL + E is used by: Emojis
+== tray
+ok: AC-19 the tray icon is there with its menu
+ok: AC-19 the menu turns smart editing on, and follows a change from outside
+ok: AC-19 the menu opens the window and the settings
+ok: AC-19 Quit ends sdich and its icon, without a message when they are off
+ok: AC-19 without a tray sdich starts normally

@@ -1,0 +1,88 @@
+Real answers of an AI provider (through 9Router), 2026-12-27, English as the "Replace into" language.
+The sentences are made up. "en" and "vi" are the interface language, which selects the default prompts.
+The script looks for lost names, numbers and links, and for Vietnamese letters left in the answer.
+
+===== en
+
+#1 tui gửi file cho bạn mai nha, hnay hơi bận
+  proofread I’ll send you the file tomorrow, okay? I’m a bit busy today.
+  rewrite   I’ll send you the file tomorrow, okay? I’m a bit busy today.
+  paragraph I’ll send you the file tomorrow; I’m a bit busy today.
+
+#2 Anh Minh ơi, deadline dời qua thứ 6 ngày 15/1 được ko anh? Tài liệu ở https://example.com/spec?id=42
+  proofread Minh, could we move the deadline to Friday, January 15? The document is at https://example.com/spec?id=42
+  rewrite   Minh, could we move the deadline to Friday, January 15? The document is here: https://example.com/spec?id=42
+  paragraph Minh, could we move the deadline to Friday, January 15? The documents are here: https://example.com/spec?id=42.
+
+#3 Bản build 2.3.1 bị lỗi khi login, em revert về 2.3.0 rồi, mọi người pull lại giúp em
+  proofread Build 2.3.1 had a login issue, so I reverted to 2.3.0. Could everyone please pull again?
+  rewrite   Build 2.3.1 had a login issue, so I’ve reverted to 2.3.0. Please pull the latest changes.
+  paragraph Build 2.3.1 had a login issue, so I’ve reverted to 2.3.0. Could everyone please pull the latest changes?
+
+#4 cám ơn chị Lan đã hổ trợ team em suốt tuần qua, nhờ chị mà tụi em kịp release
+  proofread Thank you, Lan, for supporting our team throughout the past week. Thanks to you, we were able to release on time.
+  rewrite   Thank you, Lan, for supporting our team throughout the week. Thanks to you, we were able to release on time.
+  paragraph Thank you, Lan, for supporting our team throughout the past week. Thanks to your help, we were able to release on time, and we really appreciate all the effort and support you gave us.
+
+#5 Chạy `npm run build` xong thì copy thư mục dist lên server giúp mình nhé
+  proofread After running `npm run build`, please copy the `dist` folder to the server.
+  rewrite   Please run `npm run build`, then copy the `dist` folder to the server.
+  paragraph After running `npm run build`, please copy the `dist` folder to the server so the latest build is ready to deploy.
+
+#6 Báo giá là 12.500.000đ chưa gồm VAT 8%, có hiệu lực tới hết tháng 1
+  proofread The quoted price is VND 12,500,000, excluding 8% VAT, and is valid through the end of January.
+  rewrite   The quoted price is VND 12,500,000, excluding 8% VAT, and is valid through the end of January.
+  paragraph The quoted price is 12,500,000 VND, excluding 8% VAT, and is valid through the end of January.
+
+#7 i has finish the report yesterday but forgot send to you, sorry for late
+  proofread I finished the report yesterday but forgot to send it to you. Sorry for the delay.
+  rewrite   I finished the report yesterday but forgot to send it to you. Sorry for the delay.
+  paragraph I finished the report yesterday but forgot to send it to you. Sorry for the delay.
+
+#8 Bạn có thể cho mình biết khi nào thì có kết quả phỏng vấn không?
+  proofread Could you let me know when I can expect to hear back about the interview?
+  rewrite   Could you let me know when I can expect to hear the results of the interview?
+  paragraph Could you let me know when I can expect to hear back about the interview results? I’d appreciate an update when you have one.
+problems 0 of 24
+===== vi
+
+#1 tui gửi file cho bạn mai nha, hnay hơi bận
+  proofread I’ll send you the file tomorrow, okay? I’m a bit busy today.
+  rewrite   I’ll send you the file tomorrow—I’m a bit busy today.
+  paragraph I’ll send you the file tomorrow, okay? I’m a little busy today.
+
+#2 Anh Minh ơi, deadline dời qua thứ 6 ngày 15/1 được ko anh? Tài liệu ở https://example.com/spec?id=42
+  proofread Minh, could we move the deadline to Friday, January 15? The document is at https://example.com/spec?id=42.
+  rewrite   Minh, could we move the deadline to Friday, January 15? The document is at https://example.com/spec?id=42.
+  paragraph Minh, would it be possible to move the deadline to Friday, January 15? The document is here: https://example.com/spec?id=42. Let me know if that works for you.
+
+#3 Bản build 2.3.1 bị lỗi khi login, em revert về 2.3.0 rồi, mọi người pull lại giúp em
+  proofread Build 2.3.1 had a login bug, so I reverted to 2.3.0. Please pull the latest version.
+  rewrite   Build 2.3.1 has a login bug, so I’ve reverted to 2.3.0. Please pull the latest version.
+  paragraph Build 2.3.1 has a login issue, so I’ve reverted to 2.3.0. Please pull the latest changes.
+
+#4 cám ơn chị Lan đã hổ trợ team em suốt tuần qua, nhờ chị mà tụi em kịp release
+  proofread Thank you, Lan, for supporting our team throughout the past week. Thanks to you, we were able to release on time.
+  rewrite   Thank you, Lan, for supporting our team throughout the past week. Thanks to you, we were able to release on time.
+  paragraph Thank you, Lan, for supporting our team throughout the past week. Your help made it possible for us to release on time, and we really appreciate everything you did.
+
+#5 Chạy `npm run build` xong thì copy thư mục dist lên server giúp mình nhé
+  proofread After running `npm run build`, please copy the `dist` folder to the server.
+  rewrite   After running `npm run build`, please copy the `dist` folder to the server.
+  paragraph After `npm run build` finishes, please copy the `dist` directory to the server so the latest build is ready to use.
+
+#6 Báo giá là 12.500.000đ chưa gồm VAT 8%, có hiệu lực tới hết tháng 1
+  proofread The quoted price is 12,500,000 VND, excluding 8% VAT, and is valid through the end of January.
+  rewrite   The quoted price is 12,500,000 VND, excluding 8% VAT, and is valid through the end of January.
+  paragraph The quoted price is 12,500,000 VND, excluding 8% VAT. This quote is valid through the end of January.
+
+#7 i has finish the report yesterday but forgot send to you, sorry for late
+  proofread I finished the report yesterday but forgot to send it to you. Sorry for the delay.
+  rewrite   I finished the report yesterday but forgot to send it to you. Sorry for the delay.
+  paragraph I finished the report yesterday, but I forgot to send it to you. Sorry for the delay. It’s ready now, and I’ll send it over shortly.
+
+#8 Bạn có thể cho mình biết khi nào thì có kết quả phỏng vấn không?
+  proofread Could you let me know when I can expect to hear back about the interview?
+  rewrite   Could you let me know when I can expect to hear back about the interview?
+  paragraph Could you let me know when I can expect to hear back about the interview? I’d appreciate any update you’re able to share.
+problems 0 of 24

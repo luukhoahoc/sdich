@@ -1,0 +1,77 @@
+2026-12-27: cargo fmt --check exit 0; cargo clippy --all-targets --locked -- -D warnings exit 0; cargo test --locked exit 0
+
+test hotkeys::tests::a_command_without_a_line_gets_one_below_the_others ... ok
+test hotkeys::tests::a_change_never_damages_an_unusual_file ... ok
+test hotkeys::tests::hotkeys_come_from_the_setup_file ... ok
+test hotkeys::tests::a_new_key_changes_only_its_own_text ... ok
+test hotkeys::tests::keys_in_use_have_an_owner ... ok
+test hotkeys_view::tests::only_keys_from_the_lists_can_be_picked ... ok
+test settings::tests::one_ocr_language_always_stays ... ok
+test settings::tests::typed_classes_are_split_and_trimmed ... ok
+test hotkeys::tests::a_file_without_a_start_line_matters_only_when_turning_on ... ok
+test hotkeys::tests::a_change_keeps_a_link_and_the_mode_of_the_file ... ok
+test text::tests::labels_follow_the_language_of_the_interface ... ok
+test style::tests::every_icon_in_the_code_is_in_the_binary ... ok
+test text::tests::labels_are_never_only_english ... ok
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test setup::tests::setup_creates_one_file_and_changes_none ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test config::tests::the_two_languages_never_become_equal ... ok
+test config::tests::config_keeps_the_last_three_languages ... ok
+test config::tests::a_broken_config_is_an_error_not_a_reset ... ok
+test config::tests::config_takes_the_interface_language_from_the_system ... ok
+test keystore::tests::keyring_absent_keeps_keys_for_the_session_only ... ok
+test lang::tests::languages_have_unique_codes_and_a_code_for_each_service ... ok
+test config::tests::a_config_of_the_first_version_loads_with_the_icon_on ... ok
+test lang::tests::languages_are_told_apart ... ok
+test ocr::tests::ocr_missing_pack_names_the_pack_and_the_package ... ok
+test ocr::tests::ocr_reflow_keeps_paragraphs_and_joins_sentences ... ok
+test pool::tests::a_silent_service_rests_and_a_new_pool_takes_that_over ... ok
+test lang::tests::numbers_symbols_and_single_letters_are_not_translatable ... ok
+test pool::tests::pool_rests_a_key_for_retry_after_or_sixty_seconds ... ok
+test lang::tests::direction_works_with_english_as_target ... ok
+test provider::tests::long_text_is_split_without_losing_a_character ... ok
+test provider::tests::a_router_never_picks_a_model_that_may_cost_money ... ok
+test config::tests::config_keeps_the_icon_usable ... ok
+test provider::tests::presets_have_the_agreed_key_pages ... ok
+test provider::tests::openrouter_never_picks_a_paid_model ... ok
+test provider::tests::reasoning_is_removed_and_retry_after_reads_both_forms ... ok
+test provider::tests::the_plain_model_wins_over_its_special_versions ... ok
+test smart::tests::an_edited_prompt_belongs_to_one_style_and_can_be_reset ... ok
+test smart::tests::format_switches_remove_their_rule_from_every_instruction ... ok
+test theme::tests::theme_fallback_covers_missing_directory_and_missing_keys ... ok
+test lang::tests::direction_flips_only_for_the_target_language ... ok
+test lang::tests::vietnamese_mixed_with_english_words_is_vietnamese ... ok
+test provider::tests::google_has_a_second_address_for_a_refusal ... ok
+test config::tests::config_round_trip_and_unknown_file_is_default ... ok
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test detect_reads_env_files_and_tool_configs_without_showing_a_key ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test ocr_reads_the_english_fixture ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+test keyless_translates_on_a_first_run ... ok
+test only_9router_is_told_to_leave_its_token_saver_off ... ok
+test deepl_uses_its_own_header_and_language_codes ... ok
+test a_language_deepl_lacks_goes_to_the_next_provider ... ok
+test an_unchanged_text_survives_a_failed_second_translation ... ok
+test resting_providers_are_asked_when_nobody_else_is_left ... ok
+test a_change_keeps_what_another_program_wrote_to_the_config ... ok
+test a_model_is_picked_and_no_text_or_key_reaches_a_file ... ok
+test only_text_already_in_the_language_to_replace_into_is_not_pasted ... ok
+test pool_moves_to_the_next_key_and_rests_the_limited_one ... ok
+test a_silent_provider_rests_until_a_retry ... ok
+test smart_editing_asks_only_ai_and_never_pastes_a_plain_translation ... ok
+test chain_goes_to_the_next_provider_and_lists_every_reason ... ok
+test key_test_tells_the_outcomes_apart ... ok
+test text_surely_in_the_language_to_replace_into_is_named ... ok
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+test hyprland::tests::monitor_size_is_in_logical_pixels ... ok
+test hyprland::tests::a_bind_in_a_submap_is_left_out ... ok
+test placement::tests::a_label_stays_on_screen_and_off_the_icon ... ok
+test placement::tests::away_from_the_edges_the_top_left_corner_is_at_the_pointer ... ok
+test replace::tests::outer_space_survives_a_replacement ... ok
+test replace::tests::terminals_are_known_by_class_or_tag ... ok
+test placement::tests::the_nearest_corner_stays_close_and_the_popup_stays_on_screen ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
