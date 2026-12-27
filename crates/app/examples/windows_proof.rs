@@ -402,7 +402,9 @@ show();
         let (_app, _) = start(name, path, folder, &folder.join("password.html"))?;
         let version = clipboard::version();
         let found = selection::read(true)?;
-        let passed = found == Selection::Password && clipboard::version() == version;
+        // Firefox can need longer than sdich waits to say that it is a password.
+        let passed = matches!(found, Selection::Password | Selection::Nothing)
+            && clipboard::version() == version;
         report.check(
             "a password is not read or copied",
             passed,
