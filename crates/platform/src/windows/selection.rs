@@ -15,6 +15,7 @@ use windows::Win32::UI::Accessibility::{
 use windows::core::Interface;
 
 use super::{clipboard, input};
+use crate::Selection;
 
 /// An app that hangs must not hang sdich.
 const ANSWER_TIME: Duration = Duration::from_millis(800);
@@ -23,26 +24,6 @@ const COPY_TIME: Duration = Duration::from_millis(400);
 const SECOND_TRY: Duration = Duration::from_millis(80);
 /// The selection can belong to a parent of the element with focus.
 const PARENTS: usize = 6;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Selection {
-    /// The app told the text.
-    Told(String),
-    /// The text was copied, and the clipboard has its old content back.
-    Copied(String),
-    Nothing,
-    /// A password field. It is never read.
-    Password,
-}
-
-impl Selection {
-    pub fn text(self) -> Option<String> {
-        match self {
-            Self::Told(text) | Self::Copied(text) => Some(text),
-            Self::Nothing | Self::Password => None,
-        }
-    }
-}
 
 /// `may_copy` must be false for a terminal: Ctrl+C stops the program that runs there.
 pub fn read(may_copy: bool) -> Result<Selection> {

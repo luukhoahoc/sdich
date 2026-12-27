@@ -20,6 +20,19 @@ serde_json.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 ksni = { version = "0.4.0", default-features = false, features = ["blocking", "zruntime"] }
 
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+global-hotkey = "0.11.0"
+objc2-application-services = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "AXUIElement",
+    "AXValue",
+    "HIServices",
+    "libc",
+] }
+objc2-core-foundation = "0.3.2"
+objc2-core-graphics = "0.3.2"
+raw-window-handle = "0.6"
+
 [target.'cfg(windows)'.dev-dependencies]
 raw-window-handle = "0.6"
 windows = { version = "0.62", features = [

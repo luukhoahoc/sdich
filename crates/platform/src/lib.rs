@@ -8,6 +8,8 @@ pub mod capture;
 pub mod clipboard;
 #[cfg(target_os = "linux")]
 pub mod hyprland;
+#[cfg(target_os = "macos")]
+pub mod macos;
 #[cfg(target_os = "linux")]
 pub mod replace;
 #[cfg(target_os = "linux")]
@@ -37,6 +39,27 @@ impl Monitor {
             && point.x < self.x + self.width
             && point.y >= self.y
             && point.y < self.y + self.height
+    }
+}
+
+/// What an app tells about its selected text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Selection {
+    /// The app told the text.
+    Told(String),
+    /// The text was copied, and the clipboard has its old content back.
+    Copied(String),
+    Nothing,
+    /// A password field. It is never read.
+    Password,
+}
+
+impl Selection {
+    pub fn text(self) -> Option<String> {
+        match self {
+            Self::Told(text) | Self::Copied(text) => Some(text),
+            Self::Nothing | Self::Password => None,
+        }
     }
 }
 

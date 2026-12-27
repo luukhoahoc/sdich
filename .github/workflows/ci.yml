@@ -77,6 +77,55 @@ jobs:
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo test --locked --no-fail-fast -p sdich-core -p sdich-cli -p sdich-platform
+      - name: Build one app for Apple silicon and Intel
+        if: always()
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            cargo build --locked -p sdich-app --example macos_proof --target $target
+          done
+          app="sdich proof.app/Contents"
+          mkdir -p "$app/MacOS"
+          lipo -create target/*-apple-darwin/debug/examples/macos_proof -output "$app/MacOS/sdich-proof"
+          strip -S "$app/MacOS/sdich-proof"
+          cp crates/app/examples/proof/Info.plist "$app/Info.plist"
+          codesign --force --sign - "sdich proof.app"
+          codesign --verify --strict --verbose=2 "sdich proof.app"
+          ditto -c -k --keepParent "sdich proof.app" sdich-proof-macos.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: try-on-macos
+          path: sdich-proof-macos.zip
+
+  macos-proof:
+    needs: macos
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: try-on-macos
+      - name: Read, click and replace in real apps
+        timeout-minutes: 12
+        run: |
+          ditto -x -k sdich-proof-macos.zip .
+          mkdir -p proof
+          sw_vers | tee proof/log.txt; uname -m
+          code=0
+          "sdich proof.app/Contents/MacOS/sdich-proof" "$PWD/proof" >>proof/log.txt 2>&1 || code=$?
+          cat proof/log.txt
+          exit $code
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: proof-${{ matrix.os }}
+          path: |
+            proof/*.txt
+            proof/*.png
 
   try:
     needs: build

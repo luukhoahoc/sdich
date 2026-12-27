@@ -1,0 +1,81 @@
+//! The clipboard, with everything the user had in it.
+
+use anyhow::{Result, bail};
+use objc2::rc::Retained;
+use objc2::runtime::ProtocolObject;
+use objc2_app_kit::{NSPasteboard, NSPasteboardItem, NSPasteboardTypeString, NSPasteboardWriting};
+use objc2_foundation::{NSArray, NSData, NSString};
+
+/// Clipboard managers do not keep content with this mark. See http://nspasteboard.org.
+const PASSING: &str = "org.nspasteboard.TransientType";
+
+/// Goes up with every change.
+pub fn version() -> isize {
+    NSPasteboard::generalPasteboard().changeCount()
+}
+
+pub fn text() -> Option<String> {
+    let text =
+        NSPasteboard::generalPasteboard().stringForType(unsafe { NSPasteboardTypeString })?;
+    Some(text.to_string()).filter(|text| !text.trim().is_empty())
+}
+
+fn write(items: Vec<Retained<NSPasteboardItem>>) -> Result<()> {
+    let clipboard = NSPasteboard::generalPasteboard();
+    clipboard.clearContents();
+    if items.is_empty() {
+        return Ok(());
+    }
+    let items: Vec<Retained<ProtocolObject<dyn NSPasteboardWriting>>> = items
+        .into_iter()
+        .map(ProtocolObject::from_retained)
+        .collect();
+    if !clipboard.writeObjects(&NSArray::from_retained_slice(&items)) {
+        bail!("the clipboard refused the content");
+    }
+    Ok(())
+}
+
+fn text_item(text: &str) -> Retained<NSPasteboardItem> {
+    let item = NSPasteboardItem::new();
+    item.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString });
+    item
+}
+
+pub fn set_text(text: &str) -> Result<()> {
+    write(vec![text_item(text)])
+}
+
+pub fn set_passing_text(text: &str) -> Result<()> {
+    let item = text_item(text);
+    item.setData_forType(&NSData::new(), &NSString::from_str(PASSING));
+    write(vec![item])
+}
+
+/// Every item with all its types.
+pub struct Saved(Vec<Vec<(String, Vec<u8>)>>);
+
+pub fn save() -> Saved {
+    let items = NSPasteboard::generalPasteboard().pasteboardItems();
+    let items = items.iter().flatten().map(|item| {
+        let types = item.types();
+        types
+            .iter()
+            .filter_map(|name| Some((name.to_string(), item.dataForType(&name)?.to_vec())))
+            .collect()
+    });
+    Saved(items.collect())
+}
+
+pub fn restore(saved: Saved) -> Result<()> {
+    let items = saved.0.into_iter().map(|types| {
+        let item = NSPasteboardItem::new();
+        for (name, content) in types {
+            item.setData_forType(&NSData::with_bytes(&content), &NSString::from_str(&name));
+        }
+        // It is in the history already, from when the user copied it.
+        item.setData_forType(&NSData::new(), &NSString::from_str(PASSING));
+        item
+    });
+    write(items.collect())
+}

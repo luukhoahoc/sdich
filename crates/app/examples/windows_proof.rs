@@ -26,7 +26,8 @@ mod proof {
     use anyhow::{Context as _, Result, bail};
     use gpui_kit::*;
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    use sdich_platform::windows::selection::{self, Selection};
+    use sdich_platform::Selection;
+    use sdich_platform::windows::selection;
     use sdich_platform::windows::{active_window, clipboard, input, keep_inactive};
     use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
     use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -47,26 +48,15 @@ mod proof {
     const COPIED_BEFORE: &str = "copied before, đã chép từ trước";
     const TITLE: &str = "sdich-proof";
     const LIMIT: Duration = Duration::from_secs(300);
-    /// The title tells the text, the number of Enter keys and how often the page lost the focus.
-    const PASSWORD_PAGE: &str = r#"<!doctype html><title>sdich-proof</title>
-<body style="margin:0"><input id="t" type="password" value="not-a-real-password" style="width:100vw;height:100vh">
-<script>const t = document.getElementById("t"); t.onmouseup = () => setTimeout(() => t.select(), 0);</script>"#;
+    const PASSWORD_PAGE: &str = include_str!("proof/password.html");
     /// Without it Firefox covers the page with its welcome.
     const FIREFOX_PREFERENCES: &str = r#"user_pref("termsofuse.bypassNotification", true);
 user_pref("browser.aboutwelcome.enabled", false);
 user_pref("datareporting.policy.dataSubmissionPolicyBypassNotification", true);
 user_pref("browser.shell.checkDefaultBrowser", false);
 "#;
-    const PAGE: &str = r#"<!doctype html><meta charset="utf-8"><title>sdich-proof</title>
-<body style="margin:0"><textarea id="t" style="width:100vw;height:100vh;font-size:24px">Before. Xin chào các bạn. After.</textarea>
-<script>
-const t = document.getElementById("t"); let enters = 0, blurs = 0;
-const show = () => document.title = `sdich-proof|${t.value}|${enters}|${blurs}|`;
-t.onmouseup = () => setTimeout(() => { t.focus(); t.setSelectionRange(8, 24); show(); }, 0);
-t.oninput = show; t.onkeydown = e => { if (e.key === "Enter") enters++; show(); };
-window.onblur = () => { blurs++; show(); };
-show();
-</script>"#;
+    /// The title tells the text, the number of Enter keys and how often the page lost the focus.
+    const PAGE: &str = include_str!("proof/page.html");
 
     struct Popup(SharedString, mpsc::Sender<()>);
 
