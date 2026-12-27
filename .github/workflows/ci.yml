@@ -48,11 +48,14 @@ jobs:
         if: always()
       - name: Read, click and replace in real apps
         if: always()
+        timeout-minutes: 10
         shell: bash
         run: |
-          set -o pipefail
           mkdir -p proof
-          timeout 600 target/debug/examples/windows_proof.exe proof 2>&1 | tee proof/log.txt
+          code=0
+          target/debug/examples/windows_proof.exe proof >proof/log.txt 2>&1 || code=$?
+          cat proof/log.txt
+          exit $code
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

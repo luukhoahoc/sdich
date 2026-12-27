@@ -1,3 +1,6 @@
+//! Screen regions work on Linux only so far.
+#![cfg(target_os = "linux")]
+
 use std::path::Path;
 
 use sdich_core::ocr::recognize;

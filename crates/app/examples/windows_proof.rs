@@ -18,7 +18,7 @@ fn main() -> anyhow::Result<()> {
 #[allow(unsafe_code)]
 mod proof {
     use std::path::{Path, PathBuf};
-    use std::process::{Child, Command};
+    use std::process::{Child, Command, Stdio};
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
@@ -41,6 +41,7 @@ mod proof {
     const TRANSLATED: &str = "Hello, everyone";
     const COPIED_BEFORE: &str = "copied before, đã chép từ trước";
     const TITLE: &str = "sdich-proof";
+    const LIMIT: Duration = Duration::from_secs(300);
     /// The title tells the text, the number of Enter keys and how often the page lost the focus.
     const PAGE: &str = r#"<!doctype html><meta charset="utf-8"><title>sdich-proof</title>
 <body style="margin:0"><textarea id="t" style="width:100vw;height:100vh;font-size:24px">Before. Xin chào các bạn. After.</textarea>
@@ -131,7 +132,13 @@ show();
         std::fs::create_dir_all(&folder)?;
         let (orders, inbox) = async_channel::unbounded();
         let (done, result) = mpsc::channel();
+        std::thread::spawn(|| {
+            std::thread::sleep(LIMIT);
+            println!("FAIL: the proof did not finish in time");
+            std::process::exit(2);
+        });
         std::thread::spawn(move || {
+            println!("started");
             // The window system starts first.
             std::thread::sleep(Duration::from_secs(1));
             let failed = scenarios(&folder, &orders);
@@ -255,6 +262,11 @@ show();
                     .arg(format!("--app=file:///{}", page.display()));
             }
         }
+        // An app that outlives the proof must not hold its output open.
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
         let _app = Running(command.spawn().context("the app did not start")?);
         let window = wait(Duration::from_secs(40), || find_window(TITLE))
             .context("the window of the app did not open")?;
