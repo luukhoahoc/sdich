@@ -30,7 +30,15 @@ After the author approved the proof on 2026-12-27, the popup, icons, typing wind
 
 Not run on Windows yet: VS Code, 150 % scale, a second monitor, the start with the session, keys in Credential Manager, clicks on the tray icon, and a real machine. Reading a region of the screen is missing.
 
+The author accepted the look on 2026-12-28 ("Ưng rồi nhé").
+
+## Installer (T17)
+Commit 5034935, https://github.com/luukhoahoc/sdich/actions/runs/52186267823, all jobs green in the second attempt. `evidence/windows-installer.txt`: 20 checks on a runner that never had sdich: install by hand in Vietnamese, translate, update while it runs, remove while it runs, and the zip. `evidence/windows-installer.png` shows the pages. AC-14 asks for the published file, so that part waits for the release.
+
+In the first attempt the idle check failed with 0.031 s of CPU in 8 s, over the limit of 0.02 s. Four earlier runs and the second attempt gave 0.000 to 0.016 s, and Windows counts in steps of 0.016 s.
+
 ## Learned
+- Google sometimes sends Vietnamese letters and accents apart. sdich pasted them like that, in 0.1.0 too. Fixed on this branch with a test.
 - Version 0.1.0 lets a second daemon start beside the first on Linux: the lock was dropped as soon as the server listened. Fixed on this branch with a test.
 - GPUI needs no change on either system. On Windows sdich answers `WM_MOUSEACTIVATE` before GPUI sees it. On macOS the popup is a panel that takes the keyboard only if needed.
 - Windows: Notepad, Chrome and Edge tell their selection in 3 to 111 ms. Firefox tells nothing, so its text is copied, which took 0.3 to 1.1 s. T9 must make this faster.

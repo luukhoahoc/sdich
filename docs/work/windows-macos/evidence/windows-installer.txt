@@ -1,0 +1,25 @@
+== install by hand
+ok: the installer opens without asking for an administrator
+ok: it ends: 0
+ok: and opens sdich
+ok: the programs are there: ['LICENSE.txt', 'THIRD-PARTY.txt', 'sdich-daemon.exe', 'sdich.exe', 'unins000.dat', 'unins000.exe']
+ok: the Start menu has sdich
+ok: Windows lists it: 0.1.0
+ok: it translates: Chào buổi sáng
+== install again while it runs
+ok: sdich runs before
+ok: the update succeeds: 0
+ok: the files are new
+ok: the old sdich ended
+== remove while it runs
+ok: sdich runs before
+ok: its folder is gone
+ok: sdich ended
+ok: the Start menu is clean
+ok: Windows no longer starts it
+ok: nor lists it
+ok: the name for notifications is gone
+ok: the settings of the user stay
+== the zip
+ok: it holds a working sdich: sdich 0.1.0
+all checks passed

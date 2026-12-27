@@ -54,7 +54,7 @@ Phase 1, on both systems before anything else is built: select text in another a
 - [ ] T14: Tray, notifications, start with Windows, one running copy, named pipe
 - [ ] T15 (AC-12): Keys in Credential Manager
 - [ ] T16: Sample images of popup, settings and typing window on Windows, shown to the author before polishing
-- [ ] T17 (AC-14): Installer and zip, with uninstall
+- [x] T17 (AC-14): Installer and zip, with uninstall
 - [ ] T18: **0.2.0-beta.1**, Windows and Linux
 
 ### Phase 3: macOS
