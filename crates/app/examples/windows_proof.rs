@@ -1,8 +1,9 @@
 //! Proves on a real Windows desktop that sdich can read a selection, show a popup, take a click in it
 //! and paste over the selection while the other app keeps the keyboard.
 //!
-//! `cargo run -p sdich-app --example windows_proof -- <folder for the results>`
-//! It moves the pointer and types, so leave the mouse alone while it runs.
+//! `windows_proof <folder for the results>` tests by itself. It moves the pointer and types, so leave
+//! the mouse alone while it runs. `windows_proof` without a folder waits for Ctrl+Alt+D, to try it by
+//! hand in any app.
 
 #[cfg(not(windows))]
 fn main() {
@@ -29,11 +30,15 @@ mod proof {
     use sdich_platform::windows::{active_window, clipboard, input, keep_inactive};
     use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT,
-        SendInput,
+        INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT,
+        KEYEVENTF_KEYUP, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOUSEEVENTF_LEFTDOWN,
+        MOUSEEVENTF_LEFTUP, MOUSEINPUT, RegisterHotKey, SendInput, VIRTUAL_KEY, VK_A, VK_CONTROL,
+        VK_LMENU,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetWindowRect, GetWindowTextW, IsWindowVisible, SetCursorPos, WindowFromPoint,
+        EnumWindows, GetMessageW, GetWindowRect, GetWindowTextW, IsWindowVisible, MSG,
+        SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetCursorPos, SetWindowPos, WM_HOTKEY,
+        WindowFromPoint,
     };
     use windows::core::BOOL;
 
@@ -43,6 +48,15 @@ mod proof {
     const TITLE: &str = "sdich-proof";
     const LIMIT: Duration = Duration::from_secs(300);
     /// The title tells the text, the number of Enter keys and how often the page lost the focus.
+    const PASSWORD_PAGE: &str = r#"<!doctype html><title>sdich-proof</title>
+<body style="margin:0"><input id="t" type="password" value="not-a-real-password" style="width:100vw;height:100vh">
+<script>const t = document.getElementById("t"); t.onmouseup = () => setTimeout(() => t.select(), 0);</script>"#;
+    /// Without it Firefox covers the page with its welcome.
+    const FIREFOX_PREFERENCES: &str = r#"user_pref("termsofuse.bypassNotification", true);
+user_pref("browser.aboutwelcome.enabled", false);
+user_pref("datareporting.policy.dataSubmissionPolicyBypassNotification", true);
+user_pref("browser.shell.checkDefaultBrowser", false);
+"#;
     const PAGE: &str = r#"<!doctype html><meta charset="utf-8"><title>sdich-proof</title>
 <body style="margin:0"><textarea id="t" style="width:100vw;height:100vh;font-size:24px">Before. Xin chào các bạn. After.</textarea>
 <script>
@@ -54,11 +68,11 @@ window.onblur = () => { blurs++; show(); };
 show();
 </script>"#;
 
-    struct Popup(mpsc::Sender<()>);
+    struct Popup(SharedString, mpsc::Sender<()>);
 
     impl Render for Popup {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            let clicked = self.0.clone();
+            let clicked = self.1.clone();
             div()
                 .id("replace")
                 .size_full()
@@ -67,7 +81,8 @@ show();
                 .justify_center()
                 .bg(rgb(0x1c1c22))
                 .text_color(rgb(0xf5c518))
-                .child(TRANSLATED)
+                .p(px(12.0))
+                .child(self.0.clone())
                 .on_click(move |_, _, _| {
                     let _ = clicked.send(());
                 })
@@ -76,6 +91,7 @@ show();
 
     /// Opens a popup, inactive or as GPUI makes it, and tells its window.
     struct Open {
+        text: SharedString,
         inactive: bool,
         clicked: mpsc::Sender<()>,
         opened: mpsc::Sender<Result<isize>>,
@@ -89,6 +105,7 @@ show();
 
     async fn open(order: Open, cx: &mut AsyncApp) -> Option<AnyWindowHandle> {
         let Open {
+            text,
             inactive,
             clicked,
             opened,
@@ -103,7 +120,8 @@ show();
             })),
             ..WindowOptions::default()
         };
-        let window = cx.update(|cx| cx.open_window(options, |_, cx| cx.new(|_| Popup(clicked))));
+        let window =
+            cx.update(|cx| cx.open_window(options, |_, cx| cx.new(|_| Popup(text, clicked))));
         let handle = match window.await {
             Ok(handle) => AnyWindowHandle::from(handle),
             Err(error) => {
@@ -128,11 +146,17 @@ show();
     }
 
     pub fn main() -> Result<()> {
-        let folder = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| "proof".into()));
-        std::fs::create_dir_all(&folder)?;
+        let folder = std::env::args().nth(1).map(PathBuf::from);
+        if let Some(folder) = &folder {
+            std::fs::create_dir_all(folder)?;
+        }
         let (orders, inbox) = async_channel::unbounded();
         let (done, result) = mpsc::channel();
-        std::thread::spawn(|| {
+        let by_itself = folder.is_some();
+        std::thread::spawn(move || {
+            if !by_itself {
+                return;
+            }
             std::thread::sleep(LIMIT);
             println!("FAIL: the proof did not finish in time");
             std::process::exit(2);
@@ -141,7 +165,16 @@ show();
             println!("started");
             // The window system starts first.
             std::thread::sleep(Duration::from_secs(1));
-            let failed = scenarios(&folder, &orders);
+            let failed = match &folder {
+                Some(folder) => scenarios(folder, &orders),
+                None => by_hand(&orders).map_or_else(
+                    |error| {
+                        println!("FAIL: {error:#}");
+                        1
+                    },
+                    |()| 0,
+                ),
+            };
             let _ = done.send(failed);
             let _ = orders.send_blocking(Order::Quit);
         });
@@ -186,10 +219,87 @@ show();
         }
     }
 
+    /// Ctrl+Alt+D shows the selection in capitals beside the pointer. A click puts them in its place.
+    fn by_hand(orders: &async_channel::Sender<Order>) -> Result<()> {
+        unsafe {
+            RegisterHotKey(
+                None,
+                1,
+                MOD_CONTROL | MOD_ALT | MOD_NOREPEAT,
+                u32::from(b'D'),
+            )
+        }
+        .context("another program holds Ctrl+Alt+D")?;
+        println!("Select text in any app and press Ctrl+Alt+D. Then click the dark popup.");
+        println!("The text must turn into CAPITALS, and the app must keep the focus.");
+        println!("Close this window to stop.\n");
+        let mut message = MSG::default();
+        while unsafe { GetMessageW(&mut message, None, 0, 0) }.as_bool() {
+            if message.message == WM_HOTKEY
+                && let Err(error) = one_by_hand(orders)
+            {
+                println!("FAIL: {error:#}");
+            }
+        }
+        Ok(())
+    }
+
+    fn one_by_hand(orders: &async_channel::Sender<Order>) -> Result<()> {
+        let front = active_window().context("no window has focus")?;
+        let is_terminal = ["windowsterminal", "cmd", "powershell", "pwsh", "conhost"]
+            .contains(&front.class.as_str());
+        let started = Instant::now();
+        let found = selection::read(!is_terminal)?;
+        let way = match &found {
+            Selection::Told(_) => "told by the app",
+            Selection::Copied(_) => "copied",
+            Selection::Nothing => "nothing found",
+            Selection::Password => "password field, not read",
+        };
+        println!(
+            "{}: {way}, {} ms",
+            front.class,
+            started.elapsed().as_millis()
+        );
+        let Some(text) = found.text() else {
+            return Ok(orders.send_blocking(Order::Close)?);
+        };
+        let capitals = text.to_uppercase();
+        let (clicked, was_clicked) = mpsc::channel();
+        let popup = show(orders, &capitals, true, clicked)?;
+        let pointer = sdich_platform::windows::pointer()?;
+        unsafe {
+            SetWindowPos(
+                popup,
+                None,
+                pointer.x as i32 + 12,
+                pointer.y as i32 + 20,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+            )?;
+        }
+        if was_clicked.recv_timeout(Duration::from_secs(8)).is_ok() {
+            let now = active_window();
+            let kept = now.as_ref() == Some(&front);
+            println!("   clicked, the app kept the focus: {kept}");
+            if kept && !is_terminal {
+                let saved = clipboard::save()?;
+                clipboard::set_passing_text(&capitals)?;
+                input::paste()?;
+                std::thread::sleep(Duration::from_millis(350));
+                clipboard::restore(saved)?;
+                println!("   pasted, the clipboard has its old content back");
+            }
+        }
+        Ok(orders.send_blocking(Order::Close)?)
+    }
+
     fn scenarios(folder: &Path, orders: &async_channel::Sender<Order>) -> usize {
         let mut report = Report::default();
         let page = folder.join("page.html");
         let _ = std::fs::write(&page, PAGE);
+        let _ = std::fs::write(folder.join("password.html"), PASSWORD_PAGE);
         let mut apps = vec![("notepad", "notepad.exe".to_string())];
         for (name, path) in [
             (
@@ -214,6 +324,11 @@ show();
                 report.check(name, false, format!("{error:#}"));
             }
             let _ = orders.send_blocking(Order::Close);
+            if name != "notepad"
+                && let Err(error) = password(name, &path, folder, &mut report)
+            {
+                report.check("password", false, format!("{error:#}"));
+            }
         }
         report.failed
     }
@@ -229,15 +344,8 @@ show();
         }
     }
 
-    fn scenario(
-        name: &str,
-        path: &str,
-        folder: &Path,
-        page: &Path,
-        orders: &async_channel::Sender<Order>,
-        report: &mut Report,
-    ) -> Result<()> {
-        let is_browser = name != "notepad";
+    /// Starts the app with `page` and clicks in its middle, like the user does.
+    fn start(name: &str, path: &str, folder: &Path, page: &Path) -> Result<(Running, HWND)> {
         let folder = std::path::absolute(folder)?;
         let page = std::path::absolute(page)?;
         let profile = folder.join(format!("profile-{name}"));
@@ -250,6 +358,7 @@ show();
                 command.arg(file);
             }
             "firefox" => {
+                std::fs::write(profile.join("user.js"), FIREFOX_PREFERENCES)?;
                 command
                     .args(["-no-remote", "-profile"])
                     .arg(&profile)
@@ -267,7 +376,7 @@ show();
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
-        let _app = Running(command.spawn().context("the app did not start")?);
+        let app = Running(command.spawn().context("the app did not start")?);
         let window = wait(Duration::from_secs(40), || find_window(TITLE))
             .context("the window of the app did not open")?;
         std::thread::sleep(Duration::from_secs(3));
@@ -276,6 +385,33 @@ show();
         let area = rect(window)?;
         click((area.left + area.right) / 2, (area.top + area.bottom) / 2);
         std::thread::sleep(Duration::from_millis(700));
+        Ok((app, window))
+    }
+
+    fn password(name: &str, path: &str, folder: &Path, report: &mut Report) -> Result<()> {
+        let (_app, _) = start(name, path, folder, &folder.join("password.html"))?;
+        let version = clipboard::version();
+        let found = selection::read(true)?;
+        let passed = found == Selection::Password && clipboard::version() == version;
+        report.check(
+            "a password is not read or copied",
+            passed,
+            format!("{found:?}"),
+        );
+        Ok(())
+    }
+
+    fn scenario(
+        name: &str,
+        path: &str,
+        folder: &Path,
+        page: &Path,
+        orders: &async_channel::Sender<Order>,
+        report: &mut Report,
+    ) -> Result<()> {
+        let is_browser = name != "notepad";
+        let folder = std::path::absolute(folder)?;
+        let (_app, window) = start(name, path, &folder, page)?;
         if !is_browser {
             press_select_all();
             std::thread::sleep(Duration::from_millis(300));
@@ -293,6 +429,12 @@ show();
             report.check("read", passed, detail);
             std::thread::sleep(Duration::from_millis(500));
         }
+        let copied = selection::copy()?;
+        report.check(
+            "read by copying",
+            matches!(&copied, Selection::Copied(text) if text == SELECTED),
+            format!("{copied:?}"),
+        );
         let kept = clipboard::text()?;
         report.check(
             "clipboard after reading",
@@ -303,7 +445,7 @@ show();
         let blurs = || title(window).split('|').nth(3).map(str::to_string);
         let blurs_before = blurs();
         let (clicked, was_clicked) = mpsc::channel();
-        let popup = show(orders, true, clicked)?;
+        let popup = show(orders, TRANSLATED, true, clicked)?;
         std::thread::sleep(Duration::from_millis(1200));
         report.check(
             "focus after opening the popup",
@@ -337,8 +479,11 @@ show();
 
         let saved = clipboard::save()?;
         clipboard::set_passing_text(TRANSLATED)?;
+        // The user still holds the hotkey.
+        press(&[(VK_CONTROL, false), (VK_LMENU, false)]);
         input::paste()?;
         std::thread::sleep(Duration::from_millis(350));
+        press(&[(VK_LMENU, true), (VK_CONTROL, true)]);
         clipboard::restore(saved)?;
         std::thread::sleep(Duration::from_millis(500));
         let kept = clipboard::text()?;
@@ -361,7 +506,7 @@ show();
 
         // Without the fix the same click must take the focus, or the checks above prove nothing.
         let (clicked, _keep) = mpsc::channel();
-        let popup = show(orders, false, clicked)?;
+        let popup = show(orders, TRANSLATED, false, clicked)?;
         std::thread::sleep(Duration::from_millis(800));
         let area = rect(popup)?;
         click((area.left + area.right) / 2, (area.top + area.bottom) / 2);
@@ -377,11 +522,13 @@ show();
 
     fn show(
         orders: &async_channel::Sender<Order>,
+        text: &str,
         inactive: bool,
         clicked: mpsc::Sender<()>,
     ) -> Result<HWND> {
         let (opened, is_open) = mpsc::channel();
         orders.send_blocking(Order::Open(Open {
+            text: text.to_string().into(),
             inactive,
             clicked,
             opened,
@@ -447,31 +594,35 @@ show();
         }
     }
 
-    fn press_select_all() {
-        use windows::Win32::UI::Input::KeyboardAndMouse::{
-            INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, VK_A, VK_CONTROL,
-        };
-        let key = |key, up| INPUT {
-            r#type: INPUT_KEYBOARD,
-            Anonymous: INPUT_0 {
-                ki: KEYBDINPUT {
-                    wVk: key,
-                    dwFlags: if up {
-                        KEYEVENTF_KEYUP
-                    } else {
-                        KEYBD_EVENT_FLAGS(0)
+    /// Each key goes down, or up for `true`.
+    fn press(keys: &[(VIRTUAL_KEY, bool)]) {
+        let keys: Vec<_> = keys
+            .iter()
+            .map(|(key, up)| INPUT {
+                r#type: INPUT_KEYBOARD,
+                Anonymous: INPUT_0 {
+                    ki: KEYBDINPUT {
+                        wVk: *key,
+                        dwFlags: if *up {
+                            KEYEVENTF_KEYUP
+                        } else {
+                            KEYBD_EVENT_FLAGS(0)
+                        },
+                        ..Default::default()
                     },
-                    ..Default::default()
                 },
-            },
-        };
-        let keys = [
-            key(VK_CONTROL, false),
-            key(VK_A, false),
-            key(VK_A, true),
-            key(VK_CONTROL, true),
-        ];
+            })
+            .collect();
         unsafe { SendInput(&keys, std::mem::size_of::<INPUT>() as i32) };
+    }
+
+    fn press_select_all() {
+        press(&[
+            (VK_CONTROL, false),
+            (VK_A, false),
+            (VK_A, true),
+            (VK_CONTROL, true),
+        ]);
     }
 
     fn picture(file: &Path) {

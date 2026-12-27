@@ -63,6 +63,7 @@ jobs:
           path: |
             proof/*.txt
             proof/*.png
+            target/debug/examples/windows_proof.exe
 
   macos:
     runs-on: macos-latest

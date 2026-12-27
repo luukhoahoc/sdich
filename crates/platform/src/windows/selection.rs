@@ -100,7 +100,8 @@ fn selected_in(element: &IUIAutomationElement) -> Option<String> {
     (!text.trim().is_empty()).then_some(text)
 }
 
-fn copy() -> Result<Selection> {
+/// Presses Ctrl+C and gives the clipboard its old content back.
+pub fn copy() -> Result<Selection> {
     let saved = clipboard::save()?;
     let before = clipboard::version();
     input::copy()?;

@@ -129,7 +129,10 @@ impl Scan {
 
     fn label(&self, path: &Path) -> String {
         match path.strip_prefix(&self.home) {
-            Ok(relative) => format!("~/{}", relative.display()),
+            Ok(relative) => {
+                let parts: Vec<_> = relative.iter().map(|part| part.to_string_lossy()).collect();
+                format!("~/{}", parts.join("/"))
+            }
             Err(_) => path.display().to_string(),
         }
     }
