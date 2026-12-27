@@ -13,10 +13,20 @@ path = "src/main.rs"
 anyhow.workspace = true
 async-channel = "2"
 gpui-kit = "1.1.0"
-ksni = { version = "0.4.0", default-features = false, features = ["blocking", "zruntime"] }
 sdich-core.workspace = true
 sdich-platform.workspace = true
 serde_json.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ksni = { version = "0.4.0", default-features = false, features = ["blocking", "zruntime"] }
+
+[target.'cfg(windows)'.dev-dependencies]
+raw-window-handle = "0.6"
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
 
 [lints]
 workspace = true

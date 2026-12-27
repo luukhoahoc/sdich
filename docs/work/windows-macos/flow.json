@@ -1,0 +1,17 @@
+{
+  "slug": "windows-macos",
+  "level": "full",
+  "run_id": "79b82022",
+  "approvals": {
+    "direction": {
+      "quote": "Ok làm Windows trước đi, tự push nhánh riêng, không có Mac, mà tui có bạn đồng nghiệp dùng máy mac (chip intel)",
+      "at": "2026-12-27T14:16:21+07:00",
+      "sha256": "f7eab52402a11737a4b98bc1b5b43838a9b5e6691cc3d07e7dc24bbd657f3296"
+    },
+    "plan": {
+      "quote": "Ok làm Windows trước đi, tự push nhánh riêng, không có Mac, mà tui có bạn đồng nghiệp dùng máy mac (chip intel)",
+      "at": "2026-12-27T14:16:24+07:00",
+      "sha256": "a951096dfc96e2645faf462f5c7ecc6b49167867c3576adb0f97ba588912afcf"
+    }
+  }
+}

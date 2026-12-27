@@ -16,7 +16,8 @@ sdich-core = { path = "crates/core" }
 sdich-platform = { path = "crates/platform" }
 
 [workspace.lints.rust]
-unsafe_code = "forbid"
+# Only the module of a system whose functions need it may allow it.
+unsafe_code = "deny"
 
 [profile.dev]
 debug = "line-tables-only"
