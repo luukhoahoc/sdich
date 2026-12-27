@@ -10,6 +10,7 @@ anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 httpdate = "1"
+icu_normalizer = "2"
 keyring = "4"
 toml = "1"
 ureq = { version = "3", features = ["json"] }

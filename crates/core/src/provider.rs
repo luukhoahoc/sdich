@@ -2,6 +2,7 @@
 
 use std::time::{Duration, SystemTime};
 
+use icu_normalizer::ComposingNormalizer;
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -450,7 +451,11 @@ impl Http {
         if translated.trim().is_empty() {
             return Err(Failure::BadAnswer);
         }
-        Ok(translated)
+        // Google sometimes sends letters and accents apart. They look the same, but a search in the
+        // pasted text would not find them.
+        Ok(ComposingNormalizer::new_nfc()
+            .normalize(&translated)
+            .into_owned())
     }
 
     fn google(&self, endpoint: &Endpoint, text: &str, to: &str) -> Result<String, Failure> {
@@ -746,7 +751,7 @@ mod tests {
     }
 
     /// Answers one request with `status` and tells whether it was asked.
-    fn google_server(status: u16) -> (String, std::thread::JoinHandle<()>) {
+    fn google_server(status: u16, greeting: &'static str) -> (String, std::thread::JoinHandle<()>) {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
@@ -758,7 +763,7 @@ mod tests {
                 let read = stream.read(&mut part).unwrap();
                 request.extend_from_slice(&part[..read]);
             }
-            let body = r#"[[["Xin chào","Hello"]]]"#;
+            let body = format!(r#"[[["{greeting}","Hello"]]]"#);
             let length = body.len();
             write!(
                 stream,
@@ -773,15 +778,15 @@ mod tests {
     fn google_has_a_second_address_for_a_refusal() {
         let http = Http::default();
         for status in [429, 403, 500, 503] {
-            let (first, asked_first) = google_server(status);
-            let (second, asked_second) = google_server(200);
+            let (first, asked_first) = google_server(status, "Xin chào");
+            let (second, asked_second) = google_server(200, "Xin chào");
             let answer = http.google_at(&first, Some(&second), "Hello", "vi");
             assert_eq!(answer.unwrap(), "Xin chào", "{status}");
             asked_first.join().unwrap();
             asked_second.join().unwrap();
         }
         // Without a second address the refusal is a limit, not a bad key.
-        let (only, _) = google_server(403);
+        let (only, _) = google_server(403, "Xin chào");
         assert_eq!(
             http.google_at(&only, None, "Hello", "vi"),
             Err(Failure::RateLimited {
@@ -789,6 +794,19 @@ mod tests {
                 retry_after: None
             })
         );
+    }
+
+    #[test]
+    fn an_accent_is_one_with_its_letter() {
+        let (url, _) = google_server(200, "Cha\u{300}o buo\u{302}\u{309}i sa\u{301}ng");
+        let endpoint = Endpoint {
+            preset: preset("google").unwrap(),
+            base_url: url,
+            model: None,
+            secret: None,
+        };
+        let answer = Http::default().translate(&endpoint, "Hello", "vi", "");
+        assert_eq!(answer.unwrap(), "Ch\u{e0}o bu\u{1ed5}i s\u{e1}ng");
     }
 
     #[test]
