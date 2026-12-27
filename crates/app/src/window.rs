@@ -356,7 +356,9 @@ impl MainWindow {
 }
 
 impl Render for MainWindow {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(windows)]
+        crate::surface::paint_frame(_window, cx.theme().mode.is_dark());
         div()
             .size_full()
             .flex()

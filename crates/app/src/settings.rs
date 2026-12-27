@@ -33,6 +33,12 @@ pub const NAME_WIDTH: f32 = 160.0;
 const PROMPT_HEIGHT: f32 = 118.0;
 
 // In the order of the names in `Field::choices`.
+/// Apps as an example: window classes, or programs on Windows.
+const APPS: &str = if cfg!(windows) {
+    "chrome, code"
+} else {
+    "kitty, code"
+};
 const INTERFACES: [Ui; 2] = [Ui::Vi, Ui::En];
 const APPEARANCES: [Appearance; 3] = [Appearance::Omarchy, Appearance::Light, Appearance::Dark];
 const ICON_SIZES: [u32; 3] = [28, 34, 40];
@@ -281,7 +287,7 @@ impl SettingsView {
                 (field, list)
             })
             .collect();
-        let never_in = cx.new(|cx| InputState::new(window, cx).placeholder("kitty, code"));
+        let never_in = cx.new(|cx| InputState::new(window, cx).placeholder(APPS));
         let prompt = cx.new(|cx| TextareaState::new(window, cx));
         let typed = |this: &mut Self, event: &InputEvent, cx: &mut Context<Self>| match event {
             InputEvent::Change => {

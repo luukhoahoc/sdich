@@ -14,6 +14,7 @@ use std::ffi::c_void;
 
 use anyhow::{Result, bail};
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
 };
@@ -23,12 +24,13 @@ use windows::Win32::System::Threading::{
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GA_ROOT, GWL_EXSTYLE, GetAncestor, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW,
-    GetWindowThreadProcessId, InternalGetWindowText, MA_NOACTIVATE, SWP_NOACTIVATE, SWP_NOZORDER,
-    SetWindowLongPtrW, SetWindowPos, USER_DEFAULT_SCREEN_DPI, WM_MOUSEACTIVATE, WS_EX_NOACTIVATE,
+    GA_ROOT, GWL_EXSTYLE, GWL_STYLE, GetAncestor, GetCursorPos, GetForegroundWindow,
+    GetWindowLongPtrW, GetWindowThreadProcessId, InternalGetWindowText, MA_NOACTIVATE,
+    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos,
+    USER_DEFAULT_SCREEN_DPI, WM_MOUSEACTIVATE, WS_EX_NOACTIVATE, WS_POPUP, WS_VISIBLE,
     WindowFromPoint,
 };
-use windows::core::PWSTR;
+use windows::core::{BOOL, PWSTR};
 
 use crate::{ActiveWindow, Monitor, Point, Selection};
 
@@ -137,7 +139,21 @@ pub fn move_window(window: isize, x: i32, y: i32, width: i32, height: i32) -> Re
             y,
             width,
             height,
-            SWP_NOACTIVATE | SWP_NOZORDER,
+            SWP_NOACTIVATE | SWP_NOZORDER | SWP_FRAMECHANGED,
+        )?;
+    }
+    Ok(())
+}
+
+/// Gives the frame of a window the dark or the light colours of Windows.
+pub fn paint_frame(window: isize, dark: bool) -> Result<()> {
+    let dark = BOOL::from(dark);
+    unsafe {
+        DwmSetWindowAttribute(
+            HWND(window as *mut c_void),
+            DWMWA_USE_IMMERSIVE_DARK_MODE,
+            (&raw const dark).cast(),
+            size_of::<BOOL>() as u32,
         )?;
     }
     Ok(())
@@ -204,6 +220,10 @@ pub fn keep_inactive(window: isize) -> Result<()> {
 
     let window = HWND(window as *mut c_void);
     unsafe {
+        // GPUI leaves an invisible frame around it, which cuts the content. It goes away with the
+        // next `move_window`.
+        let shown = GetWindowLongPtrW(window, GWL_STYLE) & WS_VISIBLE.0 as isize;
+        SetWindowLongPtrW(window, GWL_STYLE, shown | WS_POPUP.0 as isize);
         let style = GetWindowLongPtrW(window, GWL_EXSTYLE);
         SetWindowLongPtrW(window, GWL_EXSTYLE, style | WS_EX_NOACTIVATE.0 as isize);
         if !SetWindowSubclass(window, Some(answer), 1, 0).as_bool() {

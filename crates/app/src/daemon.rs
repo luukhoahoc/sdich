@@ -576,6 +576,9 @@ async fn open_main(
                 let keys = daemon.read(cx).keys.clone();
                 daemon.update(cx, |daemon, cx| daemon.refresh_theme(cx));
                 open_window(window::options(cx), cx, move |window, cx| {
+                    // Windows leaves a new window of a background program behind the others.
+                    #[cfg(windows)]
+                    window.activate_window();
                     cx.new(|cx| MainWindow::new(weak, translator, keys, tab, window, cx))
                 })
             })

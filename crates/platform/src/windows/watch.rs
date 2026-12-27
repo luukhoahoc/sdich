@@ -53,7 +53,8 @@ pub fn start(changed: impl Fn(Change) + Send + 'static) -> Watcher {
             is_down = false;
             if down.selects || !is_near(down.at, press.at) {
                 changed(Change::Selected {
-                    over_text: down.over_text,
+                    // An app can be late with the shape at the start of a quick drag.
+                    over_text: down.over_text || is_over_text(),
                 });
             }
         }

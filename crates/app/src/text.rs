@@ -199,8 +199,6 @@ mod tests {
                     let literal = literal.split('"').next().unwrap_or_default();
                     let is_name = matches!(literal, "sdich" | "Model")
                         || literal.starts_with("http")
-                        // Window classes as an example.
-                        || literal == "kitty, code"
                         || !literal.contains(char::is_alphabetic);
                     assert!(is_name, "{}: {literal}", file.display());
                 }

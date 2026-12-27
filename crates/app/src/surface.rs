@@ -37,9 +37,9 @@ impl Surface {
             kind: kind(self),
             ..WindowOptions::default()
         };
-        let name = self.name;
+        let surface = self.clone();
         cx.open_window(options, move |window, cx| {
-            settle(name, window);
+            settle(&surface, size, window);
             build(window, cx)
         })
     }
@@ -90,10 +90,18 @@ mod layer {
         Point::default()
     }
 
-    pub fn settle(_: &str, _: &mut Window) {}
+    pub fn settle(_: &Surface, _: Size<Pixels>, _: &mut Window) {}
 
     pub fn fit(_: &Surface, size: Size<Pixels>, window: &mut Window) {
         window.resize(size);
+    }
+}
+
+/// Gives the frame around a normal window the colours of sdich.
+#[cfg(windows)]
+pub fn paint_frame(window: &Window, dark: bool) {
+    if let Some(handle) = floating::handle(window) {
+        let _ = sdich_platform::windows::paint_frame(handle, dark);
     }
 }
 
@@ -119,7 +127,7 @@ mod floating {
         point(px(monitor.x + placement.left), px(monitor.y + top))
     }
 
-    fn handle(window: &Window) -> Option<isize> {
+    pub fn handle(window: &Window) -> Option<isize> {
         // `Window` has a method of the same name that returns another handle.
         match HasWindowHandle::window_handle(window).ok()?.as_raw() {
             RawWindowHandle::Win32(raw) => Some(raw.hwnd.get()),
@@ -127,12 +135,13 @@ mod floating {
         }
     }
 
-    pub fn settle(name: &str, window: &mut Window) {
-        window.set_window_title(name);
+    pub fn settle(surface: &Surface, size: Size<Pixels>, window: &mut Window) {
+        window.set_window_title(surface.name);
         if let Some(handle) = handle(window) {
             // Without it a click takes the focus from the app. Replacing then refuses to paste.
             let _ = keep_inactive(handle);
         }
+        fit(surface, size, window);
     }
 
     /// GPUI's own resize would activate the window.

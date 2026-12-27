@@ -123,7 +123,23 @@ def drag(start, end):
     user32.mouse_event(2, 0, 0, 0, 0)
     for part in range(1, 11):
         move(*(a + (b - a) * part / 10 for a, b in zip(start, end)))
+    shape = pointer_shape()
     user32.mouse_event(4, 0, 0, 0, 0)
+    return shape
+
+
+class Pointer(ctypes.Structure):
+    _fields_ = [("size", wintypes.DWORD), ("flags", wintypes.DWORD), ("shape", ctypes.c_void_p), ("at", wintypes.POINT)]
+
+
+user32.LoadCursorW.restype = ctypes.c_void_p
+user32.LoadCursorW.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+
+
+def pointer_shape():
+    pointer = Pointer(size=ctypes.sizeof(Pointer))
+    user32.GetCursorInfo(ctypes.byref(pointer))
+    return "text" if pointer.shape == user32.LoadCursorW(None, 32513) else f"other {pointer.shape} {pointer.flags}"
 
 
 def press(*keys):
@@ -240,7 +256,7 @@ class App:
         left, top, _, _ = area(self.window)
         # Where the first line is: below the title, the menu or the address bar.
         y = top + {"notepad": 90, "firefox": 140}.get(self.name, 86)
-        drag((left + 560, y), (left + (12 if self.name == "notepad" else 30), y))
+        return drag((left + 560, y), (left + (12 if self.name == "notepad" else 30), y))
 
     def text(self):
         return (title(self.window).split("|") + [""])[1]
@@ -262,7 +278,7 @@ def in_browser(name, path):
     try:
         clipboard("copied before")
         check(f"{name}: the app is in front", in_front() == app.window, title(in_front()))
-        app.select()
+        print(f"pointer over the text: {app.select()}")
         icon = until(5, lambda: surface("sdich-icon"))
         if not check_there(f"{name}: icons beside the selection", icon):
             picture(f"{name}-no-icon")
@@ -358,6 +374,8 @@ def in_window():
     check("it is in front", until(3, lambda: in_front() == window), title(in_front()))
     user32.SetWindowPos(window, None, 80, 60, 0, 0, 5)
     time.sleep(0.5)
+    if in_front() != window:
+        click_in(window, 300, 10)
     type_text("Good tools stay out of the way.")
     wanted = "[dịch] Good tools stay out of the way."
     check("typed text is translated", until(8, lambda: status()["window"]["text"] == wanted), status()["window"]["text"])
