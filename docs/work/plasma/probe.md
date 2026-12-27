@@ -9,7 +9,7 @@ Tried on 2026-12-28 with KWin 6.8.3 in a virtual screen (`evidence/probe/run.sh 
 | Translate with Google | Same code | Works |
 | Paste over the selection | `org_kde_kwin_fake_input` instead of Hyprland's shortcut | Works, and the clipboard has its old content back |
 | Pointer, monitor, active window | A KWin script, loaded over D-Bus | Works, about 6 ms for the call. Sending the answer back to sdich was not tried |
-| Hotkeys | KGlobalAccel over D-Bus | Not tried |
+| Hotkeys | KGlobalAccel over D-Bus (`evidence/probe/hk.py`) | Meta+D was registered and reported when pressed. A key that is taken is told |
 | Close on a click outside | KWin scripts report a window change, not every click | Not tried. The weakest point |
 | Icons beside the selection, tray, region of the screen | | Not tried. `slurp` and `grim` need another protocol, so regions need Spectacle or the portal |
 

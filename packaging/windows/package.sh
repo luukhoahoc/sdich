@@ -14,7 +14,7 @@ PYTHONUTF8=1 python packaging/licenses.py >"$files/THIRD-PARTY.txt"
 
 # Inno Setup does not come with Vietnamese. Its authors keep this file beside the source.
 curl -fsSL -o dist/Vietnamese.isl https://raw.githubusercontent.com/jrsoftware/issrc/is-6_7_1/Files/Languages/Unofficial/Vietnamese.isl
-echo "130222e3473bd646c4925b55a2504c9b68f134ce522f095763be9dcd298f6a7a *dist/Vietnamese.isl" | sha256sum -c -
+echo "826bc509b612d96ccfec89b81956640a3b56b547d194404e5ff95ae1a85babf0 *dist/Vietnamese.isl" | sha256sum -c -
 
 # Git Bash would take an option that starts with a slash for a path.
 MSYS2_ARG_CONV_EXCL='*' "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Qp "/DVersion=$version" \
