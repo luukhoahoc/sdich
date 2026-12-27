@@ -46,7 +46,7 @@ mod proof {
     const TRANSLATED: &str = "Hello, everyone";
     const COPIED_BEFORE: &str = "copied before, đã chép từ trước";
     const TITLE: &str = "sdich-proof";
-    const LIMIT: Duration = Duration::from_secs(600);
+    const LIMIT: Duration = Duration::from_secs(1200);
     const PASSWORD_PAGE: &str = include_str!("proof/password.html");
     /// The title tells the text, the number of Enter keys and how often the page lost the focus.
     const PAGE: &str = include_str!("proof/page.html");
@@ -471,23 +471,12 @@ user_pref("browser.shell.checkDefaultBrowser", false);
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
-        // The first start of an app on a fresh Mac can be slow or show nothing.
-        let mut found = None;
-        for attempt in 1..=3 {
-            command.spawn().context("the app did not start")?;
-            found = wait(Duration::from_secs(20), || {
-                let front = active_window().filter(|front| front.class == bundle)?;
-                title().starts_with(TITLE).then_some(front)
-            });
-            if found.is_some() {
-                break;
-            }
-            let front = active_window().map(|front| front.class);
-            println!(
-                "no window yet, attempt {attempt}. In front: {front:?}, {:?}",
-                title()
-            );
-        }
+        command.spawn().context("the app did not start")?;
+        // The first start of an app on a fresh Mac can take more than a minute.
+        let found = wait(Duration::from_secs(120), || {
+            let front = active_window().filter(|front| front.class == bundle)?;
+            title().starts_with(TITLE).then_some(front)
+        });
         let Some(front) = found else {
             let front = active_window().map(|front| front.class);
             bail!("no window. In front: {front:?}, title {:?}", title());

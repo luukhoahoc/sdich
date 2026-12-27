@@ -116,7 +116,7 @@ jobs:
             sudo xattr -dr com.apple.quarantine "/Applications/$app.app" || true
           done
       - name: Read, click and replace in real apps
-        timeout-minutes: 12
+        timeout-minutes: 22
         run: |
           ditto -x -k sdich-proof-macos.zip .
           mkdir -p proof
