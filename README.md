@@ -90,9 +90,9 @@ Paste this into Claude Code, Codex, OpenCode or any other agent that can run com
 Install sdich, a translator for Hyprland, from https://github.com/luukhoahoc/sdich
 
 1. Read the README of the repository first. Stop and tell me if this is not a Hyprland session.
-2. Check for the packages listed under "By hand" in the README, first the ones that the build needs,
-   then the extras. Show me what is missing and ask before you install any package.
-3. Clone the repository and run the commands under "By hand". The first build takes several minutes.
+2. Check for the packages listed under "Ready-made" in the README, first the needed ones, then the
+   extras. Show me what is missing and ask before you install any package.
+3. Run the commands under "Ready-made". On a machine that is not x86_64, use "Build it yourself".
 4. If ~/.config/hypr/sdich.lua existed before, keep it and show me how it differs from the output of
    `sdich setup hyprland`.
 5. Look for binds of mine that already use Super+D, Super+Alt+D, Super+Y, Super+Alt+T or Super+Alt+E.
@@ -112,18 +112,36 @@ Once it is installed, an agent can use sdich too. Every command takes `--json`:
 sdich translate --json "Hẹn gặp bạn ngày mai"
 ```
 
-### By hand
+### Ready-made
 
-On Arch and Omarchy, this is all that the build and the translator need:
+For x86_64. On Arch and Omarchy:
 
 ```bash
-sudo pacman -S --needed rust git wl-clipboard pkgconf fontconfig libxkbcommon-x11
+sudo pacman -S --needed wl-clipboard libxkbcommon-x11
+curl -fL https://github.com/luukhoahoc/sdich/releases/latest/download/sdich-linux-x86_64.tar.gz |
+  tar -xz -C ~/.local --strip-components=1
+sdich setup hyprland --write
 ```
+
+This puts the programs in `~/.local/bin`, which must be in your `PATH`. The last command creates
+`~/.config/hypr/sdich.lua` with the key binds and prints the one line to add to `hyprland.lua`. It
+changes no existing file. A `sdich.lua` from before smart editing keeps working. To get everything of
+the new one, compare it with `sdich setup hyprland`.
 
 Notifications need `libnotify`. Screen regions need `grim`, `slurp`, `tesseract` and a language pack
 such as `tesseract-data-eng`.
 
+To update, run the `curl` command again, then `sdich quit` and `sdich start`. Each
+[release](https://github.com/luukhoahoc/sdich/releases) has a checksum, and
+`gh attestation verify sdich-linux-x86_64.tar.gz -R luukhoahoc/sdich` proves that GitHub built the file
+from this repository.
+
+### Build it yourself
+
+The first build takes several minutes.
+
 ```bash
+sudo pacman -S --needed rust git wl-clipboard pkgconf fontconfig libxkbcommon-x11
 git clone https://github.com/luukhoahoc/sdich && cd sdich
 cargo build --release --locked
 install -Dm755 target/release/sdich target/release/sdich-daemon -t ~/.local/bin
@@ -131,10 +149,6 @@ install -Dm644 assets/sdich.desktop -t ~/.local/share/applications
 install -Dm644 assets/sdich.svg -t ~/.local/share/icons/hicolor/scalable/apps
 sdich setup hyprland --write
 ```
-
-The first build takes several minutes. The last command creates `~/.config/hypr/sdich.lua` with the key binds and prints the one line to
-add to `hyprland.lua`. It changes no existing file. A `sdich.lua` from before smart editing keeps
-working. To get everything of the new one, compare it with `sdich setup hyprland`.
 
 ## Settings
 
@@ -197,8 +211,7 @@ picks, and any other model in the list can be chosen instead, also a paid one.
 
 ## Limits
 
-- Hyprland only. The core and the command line build without a desktop; macOS and Windows windows
-  are planned.
+- Hyprland only. Windows and macOS come next, see the [roadmap](#roadmap).
 - The icons open beside the pointer, so they can be far from text that was selected with the keyboard.
 - Wayland does not tell whether a text can be edited. Replacing text on a web page changes nothing,
   and the popup keeps the translation for 3 seconds with a Copy button.
@@ -211,13 +224,13 @@ picks, and any other model in the list can be chosen instead, also a paid one.
 
 In this order, without dates:
 
-1. **Install without a build.** Ready-made binaries on GitHub and a package in the AUR.
-2. **Your own words.** A list of names and terms that the AI keeps or always translates the same way.
-3. **Answers as they are written.** Long AI translations appear word by word instead of all at once.
-4. **A history you control.** Find an earlier translation again. Off at first, stored only on your
+1. **Windows, then macOS.** The same reading, replacing and icons, with an installer for each.
+2. **A package in the AUR.** Then your system updates sdich.
+3. **Your own words.** A list of names and terms that the AI keeps or always translates the same way.
+4. **Answers as they are written.** Long AI translations appear word by word instead of all at once.
+5. **A history you control.** Find an earlier translation again. Off at first, stored only on your
    machine, and cleared with one click.
-5. **More Wayland desktops.** Niri and Sway first.
-6. **macOS and Windows.** The core and the command line already build without a desktop.
+6. **More Wayland desktops.** Niri and Sway first.
 
 Missing something? [Open an issue](https://github.com/luukhoahoc/sdich/issues) and say what you
 wanted to do.
