@@ -112,9 +112,19 @@ Once it is installed, an agent can use sdich too. Every command takes `--json`:
 sdich translate --json "Hẹn gặp bạn ngày mai"
 ```
 
+### Windows 11, to try out
+
+Version 0.2.0-beta.1 is the first one for Windows. Get the
+[installer](https://github.com/luukhoahoc/sdich/releases/download/v0.2.0-beta.1/sdich-windows-x86_64-setup.exe)
+or the [zip](https://github.com/luukhoahoc/sdich/releases/download/v0.2.0-beta.1/sdich-windows-x86_64.zip).
+It is not signed yet, so Windows can show a warning: choose **More info**, then **Run anyway**.
+
+Select text and press Ctrl Alt D to read it, or Ctrl Alt R to replace it. The settings change the keys.
+[What is tested and what is missing](https://github.com/luukhoahoc/sdich/releases/tag/v0.2.0-beta.1)
+
 ### Ready-made
 
-For x86_64. On Arch and Omarchy:
+For Hyprland on x86_64. On Arch and Omarchy:
 
 ```bash
 sudo pacman -S --needed wl-clipboard libxkbcommon-x11
@@ -211,7 +221,7 @@ picks, and any other model in the list can be chosen instead, also a paid one.
 
 ## Limits
 
-- Hyprland only. Windows and macOS come next, see the [roadmap](#roadmap).
+- Hyprland, and Windows 11 as a beta. macOS comes next, see the [roadmap](#roadmap).
 - The icons open beside the pointer, so they can be far from text that was selected with the keyboard.
 - Wayland does not tell whether a text can be edited. Replacing text on a web page changes nothing,
   and the popup keeps the translation for 3 seconds with a Copy button.

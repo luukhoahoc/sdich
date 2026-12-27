@@ -5,6 +5,7 @@ installer and the zip. Pictures go to RESULTS. Needs Pillow.
 """
 
 import ctypes
+import json
 import os
 import pathlib
 import subprocess
@@ -119,6 +120,32 @@ def by_hand():
     check("it translates", "buổi sáng" in answer.lower(), answer)
 
 
+def keys():
+    print("== a key in the Credential Manager")
+    secret = "sdich-test-FAKEKEY"
+    stored = subprocess.run(
+        [app / "sdich.exe", "providers", "add", "mistral", "--json"], input=secret, capture_output=True, text=True
+    )
+    check("a key is stored", stored.returncode == 0, stored.stdout.strip() or stored.stderr.strip())
+
+    def listed():
+        return "mistral" in subprocess.run(["cmdkey", "/list"], capture_output=True, text=True).stdout
+
+    check("Windows has it", listed())
+    sdich("quit")
+    until(10, lambda: not runs())
+    sdich("start")
+    providers = json.loads(sdich("providers", "list", "--json"))["providers"]
+    pool = next(p for p in providers if p["id"] == "mistral")["keys"]
+    check("it is there after a restart", len(pool) == 1, pool)
+    folders = [settings.parent, pathlib.Path(os.environ["LOCALAPPDATA"], "sdich")]
+    files = [f for folder in folders if folder.exists() for f in folder.rglob("*") if f.is_file()]
+    leaks = [f.name for f in files if secret.encode() in f.read_bytes()]
+    check("no file holds it", files and not leaks, leaks or [f.name for f in files])
+    sdich("providers", "remove", "mistral", pool[0]["id"])
+    check("it is deleted again", not listed())
+
+
 def update():
     print("== install again while it runs")
     (app / "LICENSE.txt").write_text("old")
@@ -160,7 +187,7 @@ def portable():
     check("it holds a working sdich", done.stdout.startswith("sdich "), done.stdout.strip())
 
 
-for part in [by_hand, update, remove, portable]:
+for part in [by_hand, keys, update, remove, portable]:
     try:
         part()
     except Exception as error:

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.0-beta.1
+
+The first version for Windows 11, to try out. It looks and works as on Hyprland.
+
+- **Windows:** read a selection with Ctrl+Alt+D, replace it with Ctrl+Alt+R, open the typing window with Ctrl+Alt+T, and turn smart editing on or off with Ctrl+Alt+E. The icons beside a selection, the settings and the tray icon are there too.
+- **Installer** in English and Vietnamese, without administrator rights, and a zip.
+- **Fixed everywhere:** Google sometimes sends Vietnamese letters and accents apart. sdich joins them, so that a search finds the pasted text.
+- **Fixed on Hyprland:** a second sdich could start beside the first.
+
+Windows can warn about the installer, because it is not signed yet. Choose "More info", then "Run anyway".
+
+Known limits on Windows: it is tested on GitHub's Windows machines with Chrome, Edge, Firefox and Notepad, and not yet on a real PC, with a second monitor or with a scaled screen. Reading text in a part of the screen is missing. sdich cannot read or paste in programs that run as administrator.
+
+On Hyprland, version 0.1.0 stays the one that the install command gets.
+
 ## 0.1.0
 
 The first release, for Hyprland on x86_64.
