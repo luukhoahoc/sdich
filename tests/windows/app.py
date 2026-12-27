@@ -12,10 +12,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from ctypes import wintypes
 
-from PIL import ImageGrab
+from PIL import ImageDraw, ImageGrab
 
 user32 = ctypes.windll.user32
 user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
@@ -224,9 +225,9 @@ def settings(**values):
 class App:
     """A browser or Notepad with the text, in front, with the size a person would give it."""
 
-    def __init__(self, name, path):
+    def __init__(self, name, path, profile=""):
         self.name = name
-        profile = work / f"profile-{name}"
+        profile = work / f"profile-{name}{profile}"
         profile.mkdir()
         page = work / "page.html"
         page.write_text(PAGE, encoding="utf-8")
@@ -431,19 +432,93 @@ def lifecycle():
     check("a second start ends", again.returncode == 0, again.returncode)
     window = until(5, lambda: user32.FindWindowW(None, "sdich"))
     check("and shows the window of the first", window and status()["pid"] == pid)
-    settings(appearance='"light"', language='"en"')
     sdich("quit")
+    settings(appearance='"light"', language='"en"')
     check("quit ends it", until(5, lambda: not running(pid)))
     sdich("start")
     sdich("settings")
     window = until(5, lambda: user32.FindWindowW(None, "sdich"))
     picture("light", window, around=0)
-    sdich("quit")
 
 
 def running(pid):
     listed = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
     return "sdich" in listed
+
+
+class Film:
+    """Keeps pictures of the screen while the block runs, with the pointer drawn in."""
+
+    def __enter__(self):
+        self.pictures, self.runs = [], True
+        self.thread = threading.Thread(target=self.take)
+        self.thread.start()
+        return self
+
+    def take(self):
+        start = time.time()
+        while self.runs:
+            picture = ImageGrab.grab((0, 0, 1000, 720))
+            at = wintypes.POINT()
+            user32.GetCursorPos(ctypes.byref(at))
+            arrow = [(0, 0), (0, 17), (4, 13), (7, 20), (10, 19), (7, 12), (12, 12)]
+            ImageDraw.Draw(picture).polygon([(at.x + x, at.y + y) for x, y in arrow], "white", "black")
+            self.pictures.append((time.time() - start, picture))
+            time.sleep(0.03)
+
+    def __exit__(self, *_):
+        self.runs = False
+        self.thread.join()
+        folder = results / "film"
+        folder.mkdir()
+        lines = []
+        times = [at for at, _ in self.pictures]
+        for number, (at, picture) in enumerate(self.pictures):
+            picture.save(folder / f"{number:04}.png")
+            shown = (times[number + 1] if number + 1 < len(times) else at + 1) - at
+            lines.append(f"file '{number:04}.png'\nduration {shown:.3f}\n")
+        (folder / "list.txt").write_text("".join(lines))
+
+
+def with_google():
+    """The settings of a new user: no key, and Google translates."""
+    print("== Google, without a key")
+    sdich("quit")
+    (work / "config" / "config.toml").write_text('language = "vi"\nappearance = "dark"\n', encoding="utf-8")
+    sdich("start")
+    console = find("C:\\ProgramData")
+    if console:
+        user32.ShowWindow(wintypes.HWND(console), 6)
+    app = App("chrome", BROWSERS["chrome"], "google")
+    try:
+        with Film():
+            time.sleep(0.8)
+            app.select()
+            icon = until(5, lambda: surface("sdich-icon"))
+            time.sleep(1)
+            left, top, _, _ = area(icon)
+            glide(left + 14, top + 14)
+            time.sleep(1)
+            click(left + 14, top + 14)
+            done = until(15, lambda: popup_is("phase", "done"))
+            check("Google translates", done and popup_is("provider", "google"), status()["popup"])
+            time.sleep(2)
+            left, _, _, bottom = area(surface("sdich-popup"))
+            glide(left + 110, bottom - 26)
+            time.sleep(0.5)
+            click(left + 110, bottom - 26)
+            check("and the text is replaced", until(5, lambda: app.text() not in ("", TEXT)), app.text())
+            time.sleep(2.5)
+    finally:
+        sdich("close")
+        app.close()
+
+
+def glide(x, y):
+    at = wintypes.POINT()
+    user32.GetCursorPos(ctypes.byref(at))
+    for part in range(1, 21):
+        move(at.x + (x - at.x) * part / 20, at.y + (y - at.y) * part / 20)
 
 
 BROWSERS = {
@@ -472,7 +547,7 @@ def main():
         sdich("start")
         check("sdich starts", status()["pid"])
         parts = [lambda name=name, path=path: in_browser(name, path) for name, path in BROWSERS.items()]
-        for part in [*parts, in_notepad, in_window, lifecycle]:
+        for part in [*parts, in_notepad, in_window, lifecycle, with_google]:
             try:
                 part()
             except Exception as error:  # The other parts still tell something.
