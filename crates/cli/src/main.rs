@@ -233,6 +233,29 @@ fn ask(request: Request) -> Result<Output> {
     send(&request).map(|data| Output::new("", data))
 }
 
+/// Keeps the daemon from holding the output of this command open. A script that reads the output
+/// would wait for as long as the daemon runs.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn keep_streams() {
+    use std::os::windows::io::AsRawHandle;
+
+    use windows::Win32::Foundation::{
+        HANDLE, HANDLE_FLAG_INHERIT, HANDLE_FLAGS, SetHandleInformation,
+    };
+
+    let streams = [
+        std::io::stdin().as_raw_handle(),
+        std::io::stdout().as_raw_handle(),
+        std::io::stderr().as_raw_handle(),
+    ];
+    for stream in streams {
+        // A stream that does not exist has nothing to keep.
+        let _ =
+            unsafe { SetHandleInformation(HANDLE(stream), HANDLE_FLAG_INHERIT.0, HANDLE_FLAGS(0)) };
+    }
+}
+
 fn start_daemon() -> Result<()> {
     if send(&Request::Status).is_ok() {
         return Ok(());
@@ -256,7 +279,10 @@ fn start_daemon() -> Result<()> {
     }
     // Without it the daemon opens its window, as it does for a person who starts it.
     #[cfg(windows)]
-    command.arg("--background");
+    {
+        command.arg("--background");
+        keep_streams();
+    }
     command.spawn().context("cannot start sdich-daemon")?;
     let deadline = Instant::now() + Duration::from_secs(8);
     while Instant::now() < deadline {

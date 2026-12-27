@@ -165,12 +165,19 @@ environment = {
 
 
 def sdich(*words):
-    done = subprocess.run(
-        [programs / "sdich.exe", *words], env=environment, capture_output=True, text=True, encoding="utf-8", timeout=30
-    )
-    if done.returncode:
-        raise RuntimeError(f"sdich {words}: {done.stderr}")
-    return done.stdout
+    command = [programs / "sdich.exe", *words]
+    pipe = subprocess.PIPE
+    process = subprocess.Popen(command, env=environment, stdout=pipe, stderr=pipe, encoding="utf-8")
+    try:
+        output, errors = process.communicate(timeout=30)
+    except subprocess.TimeoutExpired:
+        # A daemon that holds the pipe would keep this waiting forever.
+        subprocess.run(["taskkill", "/F", "/IM", "sdich-daemon.exe"], capture_output=True)
+        process.kill()
+        raise
+    if process.returncode:
+        raise RuntimeError(f"sdich {words}: {errors}")
+    return output
 
 
 def status():
