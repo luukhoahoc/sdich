@@ -33,8 +33,8 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "vi"; MessagesFile: "{#Vietnamese}"
 
 [Messages]
-en.WelcomeLabel2=This installs [name/ver] for you, without administrator rights.%n%nsdich sends the text you translate to the service you choose. At first that is Google Translate, without a key. You can change it in the settings.
-vi.WelcomeLabel2=Bộ cài này cài [name/ver] cho riêng bạn, không cần quyền quản trị.%n%nsdich gửi đoạn chữ bạn dịch tới dịch vụ bạn chọn. Lúc đầu đó là Google Dịch, không cần key. Bạn đổi được trong phần cài đặt.
+en.WelcomeLabel2=This installs [name/ver] for you, without administrator rights.%n%nsdich sends the text you translate to the service you choose. The default is Google Translate, which needs no key. You can change it later in the settings of sdich.
+vi.WelcomeLabel2=Bộ cài này cài [name/ver] cho riêng bạn, không cần quyền quản trị.%n%nsdich gửi đoạn chữ bạn dịch tới dịch vụ bạn chọn. Mặc định là Google Dịch, không cần API key. Bạn có thể đổi trong Cài đặt của sdich sau khi cài xong.
 
 [Files]
 ; First, so asking a running sdich to quit does not unpack everything.
