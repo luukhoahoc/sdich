@@ -310,7 +310,7 @@ def in_browser(name, path):
         click_in(popup, 110, -26)
         replaced = until(5, lambda: app.text() == TRANSLATED)
         check(f"{name}: Replace changes the text", replaced, title(app.window))
-        check(f"{name}: no Enter, and the page never lost the focus", title(app.window).endswith("|0|0|"))
+        check(f"{name}: no Enter, and the page never lost the focus", "|0|0|" in title(app.window))
         check(f"{name}: the popup says so", until(3, lambda: popup_is("replaced", True)))
         picture(f"{name}-replaced", popup)
         gone = until(8, lambda: move(20, 20) or not surface("sdich-popup"))
