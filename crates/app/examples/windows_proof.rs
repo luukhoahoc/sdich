@@ -371,6 +371,11 @@ show();
                     .arg(format!("--app=file:///{}", page.display()));
             }
         }
+        // The app of the check before may still be closing.
+        wait(Duration::from_secs(10), || {
+            find_window(TITLE).is_none().then_some(())
+        })
+        .context("the window of the last app is still open")?;
         // An app that outlives the proof must not hold its output open.
         command
             .stdin(Stdio::null())
@@ -396,7 +401,7 @@ show();
         report.check(
             "a password is not read or copied",
             passed,
-            format!("{found:?}"),
+            format!("{found:?}, clipboard {version} -> {}", clipboard::version()),
         );
         Ok(())
     }

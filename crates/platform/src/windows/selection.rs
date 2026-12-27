@@ -19,6 +19,8 @@ use super::{clipboard, input};
 /// An app that hangs must not hang sdich.
 const ANSWER_TIME: Duration = Duration::from_millis(800);
 const COPY_TIME: Duration = Duration::from_millis(400);
+/// A browser describes its page only after somebody asked for the first time.
+const SECOND_TRY: Duration = Duration::from_millis(80);
 /// The selection can belong to a parent of the element with focus.
 const PARENTS: usize = 6;
 
@@ -64,6 +66,18 @@ fn ask() -> Result<Selection> {
         let limit = ANSWER_TIME.as_millis() as u32;
         automation.SetConnectionTimeout(limit)?;
         automation.SetTransactionTimeout(limit)?;
+        match ask_focused(&automation) {
+            Ok(Selection::Nothing) | Err(_) => {
+                std::thread::sleep(SECOND_TRY);
+                ask_focused(&automation)
+            }
+            found => found,
+        }
+    }
+}
+
+fn ask_focused(automation: &IUIAutomation2) -> Result<Selection> {
+    unsafe {
         let mut element = automation.GetFocusedElement()?;
         if element.CurrentIsPassword()?.as_bool() {
             return Ok(Selection::Password);
