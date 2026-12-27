@@ -161,9 +161,11 @@ user_pref("browser.shell.checkDefaultBrowser", false);
         let (orders, inbox) = async_channel::unbounded();
         let (done, result) = mpsc::channel();
         if by_itself {
-            std::thread::spawn(|| {
+            let folder = folder.clone().unwrap_or_default();
+            std::thread::spawn(move || {
                 std::thread::sleep(LIMIT);
                 println!("FAIL: the proof did not finish in time");
+                picture(&folder.join("late.png"));
                 std::process::exit(2);
             });
         }
@@ -465,14 +467,27 @@ user_pref("browser.shell.checkDefaultBrowser", false);
                     .arg(format!("--app=file://{}", page.display()));
             }
         }
-        let opened = command.output().context("the app did not start")?;
-        if !opened.status.success() {
-            bail!("open: {}", String::from_utf8_lossy(&opened.stderr));
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        // The first start of an app on a fresh Mac can be slow or show nothing.
+        let mut found = None;
+        for attempt in 1..=3 {
+            command.spawn().context("the app did not start")?;
+            found = wait(Duration::from_secs(20), || {
+                let front = active_window().filter(|front| front.class == bundle)?;
+                title().starts_with(TITLE).then_some(front)
+            });
+            if found.is_some() {
+                break;
+            }
+            let front = active_window().map(|front| front.class);
+            println!(
+                "no window yet, attempt {attempt}. In front: {front:?}, {:?}",
+                title()
+            );
         }
-        let found = wait(Duration::from_secs(45), || {
-            let front = active_window().filter(|front| front.class == bundle)?;
-            title().starts_with(TITLE).then_some(front)
-        });
         let Some(front) = found else {
             let front = active_window().map(|front| front.class);
             bail!("no window. In front: {front:?}, title {:?}", title());
@@ -599,13 +614,19 @@ user_pref("browser.shell.checkDefaultBrowser", false);
         }
 
         // Without the fix the same click must take the keyboard, or the checks above prove nothing.
-        let (clicked, _keep) = mpsc::channel();
+        let (clicked, was_clicked) = mpsc::channel();
         show(orders, TRANSLATED, at, false, clicked)?;
-        std::thread::sleep(Duration::from_millis(800));
+        std::thread::sleep(Duration::from_millis(1200));
         click(middle.0.into(), middle.1.into());
-        std::thread::sleep(Duration::from_millis(500));
-        let has = has_keyboard(orders)?;
-        report.check("control: a plain popup takes the keyboard", has, has);
+        let heard = was_clicked.recv_timeout(Duration::from_secs(2)).is_ok();
+        let has = wait(Duration::from_secs(2), || {
+            has_keyboard(orders).ok().filter(|has| *has)
+        });
+        report.check(
+            "control: a plain popup takes the keyboard",
+            has.is_some(),
+            format!("clicked {heard}"),
+        );
         Ok(())
     }
 
