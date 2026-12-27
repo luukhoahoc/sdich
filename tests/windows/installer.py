@@ -22,6 +22,7 @@ user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
 user32.FindWindowW.restype = wintypes.HWND
 user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
 user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+user32.IsWindowVisible.argtypes = [wintypes.HWND]
 
 dist = pathlib.Path(sys.argv[1]).resolve()
 results = pathlib.Path(sys.argv[2]).resolve()
@@ -58,6 +59,14 @@ def picture(name, window):
     ImageGrab.grab((area.left, area.top, area.right, area.bottom)).save(results / f"{name}.png")
 
 
+def page():
+    """The window of the installer. It is made anew while the installer starts."""
+    window = user32.FindWindowW("TWizardForm", None)
+    area = wintypes.RECT()
+    user32.GetWindowRect(window, ctypes.byref(area))
+    return window if user32.IsWindowVisible(window) and area.right > area.left else None
+
+
 def value(key, name):
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as opened:
@@ -86,18 +95,17 @@ def press_enter(window):
 def by_hand():
     print("== install by hand")
     installer = subprocess.Popen([setup, "/LANG=vi"])
-    wizard = until(30, lambda: user32.FindWindowW("TWizardForm", None))
-    check("the installer opens without asking for an administrator", wizard)
+    check("the installer opens without asking for an administrator", until(30, page))
+    time.sleep(2)
+    picture("1-welcome", page())
+    press_enter(page())
     time.sleep(1)
-    picture("1-welcome", wizard)
-    press_enter(wizard)
-    time.sleep(1)
-    picture("2-folder", wizard)
-    press_enter(wizard)
+    picture("2-folder", page())
+    press_enter(page())
     until(60, lambda: value(UNINSTALL, "DisplayVersion"))
     time.sleep(2)
-    picture("3-done", wizard)
-    press_enter(wizard)
+    picture("3-done", page())
+    press_enter(page())
     check("it ends", installer.wait(60) == 0, installer.returncode)
     window = until(20, lambda: user32.FindWindowW(None, "sdich"))
     check("and opens sdich", window)
