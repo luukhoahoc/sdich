@@ -47,7 +47,9 @@ impl Server {
 
     pub fn listen(self, calls: async_channel::Sender<Call>) {
         std::thread::spawn(move || {
-            for stream in self.listener.incoming().flatten() {
+            // The closure would take only the listener, and the lock would open right here.
+            let server = self;
+            for stream in server.listener.incoming().flatten() {
                 let calls = calls.clone();
                 std::thread::spawn(move || {
                     let _ = answer(stream, &calls);
@@ -74,4 +76,21 @@ fn answer(mut stream: UnixStream, calls: &async_channel::Sender<Call>) -> Result
     };
     writeln!(stream, "{}", serde_json::to_string(&response)?)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Server;
+
+    #[test]
+    fn a_listening_server_keeps_a_second_one_out() {
+        let dir = std::env::temp_dir().join(format!("sdich-server-{}", std::process::id()));
+        let socket = dir.join("sock");
+        let first = Server::bind(&socket).unwrap().unwrap();
+        first.listen(async_channel::unbounded().0);
+        // The thread has to be running, or the lock could still be on its way to it.
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        assert!(Server::bind(&socket).unwrap().is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }
