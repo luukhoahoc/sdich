@@ -28,8 +28,8 @@ The name is S plus *dịch*, Vietnamese for "translate".
 - **Polish.** Smart editing lets an AI fix, rewrite or extend what you wrote while it translates.
 - **Keep going.** When a key hits its limit, the next key answers, then the next provider.
 
-The popup is on screen about 30 ms after the command (median of 20 runs on the author's machine,
-without the time of the provider). The idle daemon used no measurable CPU time in 8 seconds.
+The popup is on screen about 30 ms after the command on the author's machine, and 40 to 80 ms while
+the machine is busy (medians of 20 runs, without the time of the provider). The idle daemon used no measurable CPU time in 8 seconds.
 
 ## Keys
 
