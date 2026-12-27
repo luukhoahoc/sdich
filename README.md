@@ -1,43 +1,146 @@
-<img src="assets/sdich.svg" width="72" alt="The letter s over an apricot blossom">
+<div align="center">
+
+<img src="assets/sdich.svg" width="112" alt="The letter s over an apricot blossom">
 
 # sdich
 
-Select text anywhere, press a key, read the translation next to the pointer. Written in Rust with
-GPUI. It runs on Hyprland, takes its colours from the Omarchy theme and works without an API key.
+**Read it in your language. Answer in theirs. Stay in the app you are in.**
+
+A translator for Hyprland that lives next to your pointer.<br>
+Written in Rust with GPUI, coloured by your Omarchy theme, and ready without an API key.
+
+[Install](#install) · [Keys](#keys) · [Smart editing](#smart-editing) · [Providers](#providers) · [Privacy](#privacy)
+
+<img src="assets/demo.webp" width="840" alt="An English paragraph is selected and its Vietnamese translation opens beside the pointer. Then a Vietnamese chat reply is selected and turns into English in place.">
+
+<sub>An animated film. The popups and icons are captures of the real app, with real answers from Google.</sub>
 
 The name is S plus *dịch*, Vietnamese for "translate".
 
-| Key | Command | What it does |
+</div>
+
+## What it does
+
+- **Read.** Select text and press Super D, or click the small icon beside the pointer. The translation
+  opens right there, and your window keeps the keyboard.
+- **Write.** Type in your own language, select it, press Super Alt D. The translation takes its place.
+- **Point at pictures.** Super Alt T reads the text in any part of the screen and translates it.
+- **Polish.** Smart editing lets an AI fix, rewrite or extend what you wrote while it translates.
+- **Keep going.** When a key hits its limit, the next key answers, then the next provider.
+
+The popup is on screen about 30 ms after the command (median of 20 runs on the author's machine,
+without the time of the provider). The idle daemon used no measurable CPU time in 8 seconds.
+
+## Keys
+
+| Key | What it does | Command |
 | --- | --- | --- |
-| Super D | `sdich selection` | Translates the selected text in a popup. Press again or click outside to close it. |
-| Super Alt D | `sdich replace` | Replaces the selected text with its translation. |
-| Super Y | `sdich input` | Opens a window to type or paste text in. |
-| Super Alt T | `sdich ocr` | Reads the text in a screen region and translates it. |
-| Super Alt E | `sdich smart` | Turns smart editing on or off. |
+| <kbd>Super</kbd>&nbsp;<kbd>D</kbd> | Translate the selected text in a popup | `sdich selection` |
+| <kbd>Super</kbd>&nbsp;<kbd>Alt</kbd>&nbsp;<kbd>D</kbd> | Replace the selected text with its translation | `sdich replace` |
+| <kbd>Super</kbd>&nbsp;<kbd>Y</kbd> | Open a window to type or paste text in | `sdich input` |
+| <kbd>Super</kbd>&nbsp;<kbd>Alt</kbd>&nbsp;<kbd>T</kbd> | Translate a region of the screen | `sdich ocr` |
+| <kbd>Super</kbd>&nbsp;<kbd>Alt</kbd>&nbsp;<kbd>E</kbd> | Turn smart editing on or off | `sdich smart` |
 
-With the mouse alone: select text, then click one of the two small icons that appear beside the
-pointer. The first opens the popup, the second replaces the selected text. They leave after
-4 seconds. Nothing is sent before the click. In a terminal only the first one shows.
+Press Super D again, or click outside the popup, to close it.
 
-The popup shows the original text above the translation. A language picked in it counts for that
-text only. A pinned popup stays open and takes the next translation.
+With the mouse alone, select text and click one of the two icons that appear beside the pointer. The
+first opens the popup, the second replaces the text. They leave after 4 seconds, and nothing is sent
+before the click. In a terminal only the first one shows.
 
-Text in Vietnamese goes to English and everything else goes to Vietnamese. 61 languages can be
-chosen, and replacing can have a language of its own.
+Vietnamese goes to English and everything else goes to Vietnamese. Choose any of 61 languages instead,
+and another one for replacing. A language picked in the popup counts for that text only. A pinned popup
+stays open and takes the next translation.
 
 ## Smart editing
 
-With an AI provider, replacing can also edit the text: correct it, rewrite it, or write a paragraph
-about it, in one of five tones. Each style has a prompt that you can change. It is off at first.
-Reading never uses it, and it never sends text to Google or DeepL. When no AI provider answers,
-nothing is pasted and the popup shows a plain translation.
+You write it the way you would say it:
 
-An AI can change what a text means, so read the result before you send it. Ctrl Z in the app brings
-the old text back. The paragraph style adds content on purpose.
+> tui gửi file cho bạn mai nha, hnay hơi bận
+
+sdich pastes it the way you would want to send it:
+
+> I’ll send you the file tomorrow, okay? I’m a bit busy today.
+
+It mends rough English and mixed text too:
+
+| You wrote | It became |
+| --- | --- |
+| i has finish the report yesterday but forgot send to you, sorry for late | I finished the report yesterday but forgot to send it to you. Sorry for the delay. |
+| Bản build 2.3.1 bị lỗi khi login, em revert về 2.3.0 rồi, mọi người pull lại giúp em | Build 2.3.1 had a login issue, so I’ve reverted to 2.3.0. Please pull the latest changes. |
+
+These are real answers of an AI model, with English as the language to replace into. The
+[full list](docs/work/foxtran-parity/evidence/smart-samples.txt) is in the repository.
+
+Pick one of three styles (correct, rewrite, or write a paragraph) and one of five tones, and change the
+prompt of each style if you like. It is off at first and needs an AI provider. Reading never uses it, and
+it never sends text to Google or DeepL. When no AI provider answers, nothing is pasted and the popup
+shows a plain translation.
+
+> [!NOTE]
+> An AI can change what a text means, so read the result before you send it. Ctrl Z in the app brings
+> the old text back. The paragraph style adds content on purpose.
+
+## Install
+
+### Let your agent do it
+
+Paste this into Claude Code, Codex, OpenCode or any other agent that can run commands on your machine:
+
+```text
+Install sdich, a translator for Hyprland, from https://github.com/luukhoahoc/sdich
+
+1. Read the README of the repository first. Stop and tell me if this is not a Hyprland session.
+2. Check for the packages listed under "By hand" in the README, first the ones that the build needs,
+   then the extras. Show me what is missing and ask before you install any package.
+3. Clone the repository and run the commands under "By hand". The first build takes several minutes.
+4. If ~/.config/hypr/sdich.lua existed before, keep it and show me how it differs from the output of
+   `sdich setup hyprland`.
+5. Look for binds of mine that already use Super+D, Super+Alt+D, Super+Y, Super+Alt+T or Super+Alt+E.
+   Show me the conflicts and let me choose other keys.
+6. Back up ~/.config/hypr/hyprland.lua, add the line that the setup command printed, reload Hyprland
+   and check that `hyprctl configerrors` is empty.
+7. Prove that it works: run `sdich start`, `sdich status` and `sdich translate "Good morning"`, and show
+   me the output.
+
+Never print an API key and never ask me to paste one into this chat. Google works without a key, and I
+add keys myself with `sdich providers`.
+```
+
+Once it is installed, an agent can use sdich too. Every command takes `--json`:
+
+```bash
+sdich translate --json "Hẹn gặp bạn ngày mai"
+```
+
+### By hand
+
+On Arch and Omarchy, this is all that the build and the translator need:
+
+```bash
+sudo pacman -S --needed rust git wl-clipboard pkgconf fontconfig libxkbcommon-x11
+```
+
+Notifications need `libnotify`. Screen regions need `grim`, `slurp`, `tesseract` and a language pack
+such as `tesseract-data-eng`.
+
+```bash
+git clone https://github.com/luukhoahoc/sdich && cd sdich
+cargo build --release --locked
+install -Dm755 target/release/sdich target/release/sdich-daemon -t ~/.local/bin
+install -Dm644 assets/sdich.desktop -t ~/.local/share/applications
+install -Dm644 assets/sdich.svg -t ~/.local/share/icons/hicolor/scalable/apps
+sdich setup hyprland --write
+```
+
+The first build takes several minutes. The last command creates `~/.config/hypr/sdich.lua` with the key binds and prints the one line to
+add to `hyprland.lua`. It changes no existing file. A `sdich.lua` from before smart editing keeps
+working. To get everything of the new one, compare it with `sdich setup hyprland`.
 
 ## Settings
 
-`sdich settings`, or the tray icon, opens them. Every change is saved at once.
+<img src="assets/hotkeys.png" width="640" alt="The hotkeys page of the settings, with a list for the modifier keys and one for the main key of each action">
+
+`sdich settings` or the tray icon opens the settings. Every change is saved at once.
 
 - **Hotkeys:** a new key works at once. sdich changes only that key in `~/.config/hypr/sdich.lua`
   and refuses one that another action uses. Keys written in another way are shown and left alone.
@@ -46,37 +149,18 @@ the old text back. The paragraph style adds content on purpose.
 - **General:** the icons and the apps without them, the languages in pictures, the start with the
   session, and notifications.
 
-## Install
-
-You need Rust and `wl-clipboard`. Notifications need `notify-send`. Screen regions need `grim`,
-`slurp`, `tesseract` and a language pack such as `tesseract-data-eng`.
-
-```bash
-cargo build --release --locked
-install -Dm755 target/release/sdich target/release/sdich-daemon -t ~/.local/bin
-install -Dm644 assets/sdich.desktop -t ~/.local/share/applications
-install -Dm644 assets/sdich.svg -t ~/.local/share/icons/hicolor/scalable/apps
-sdich setup hyprland --write
-```
-
-The last command creates `~/.config/hypr/sdich.lua` with the key binds and prints the one line to
-add to `hyprland.lua`. It changes no existing file. A `sdich.lua` from before smart editing keeps
-working. To get everything of the new one, compare it with `sdich setup hyprland`.
-
 ## Providers
 
 Google answers first and needs no key. It is a public web endpoint without a guarantee, so add a
-provider of your own for daily use: DeepL Free, Groq, OpenRouter, Gemini, Cerebras, Mistral, OpenAI,
-DeepSeek, Ollama, LM Studio, or any server that speaks the OpenAI API.
+provider of your own for daily use.
 
-Routers that collect many providers behind one address work too: 9Router, OmniRoute, FreeLLMAPI,
-LiteLLM, CLIProxyAPI and New API. sdich expects them at their usual local address, and **Set up**
-changes it. Paste the key that the router created. OmniRoute and FreeLLMAPI pick the model
-themselves (`auto`). For the others sdich picks a model with "free" in its name, never another one,
-because a router can sit in front of a paid account.
-
-**Set up** also lists the models of a provider that has a key. "Automatic" shows the model that sdich
-picks, and any other model in the list can be chosen instead, also a paid one.
+| Kind | Works with |
+| --- | --- |
+| Translation | Google, DeepL Free |
+| AI in the cloud | Groq, OpenRouter, Gemini, Cerebras, Mistral, OpenAI, DeepSeek |
+| AI on your machine | Ollama, LM Studio |
+| Routers | 9Router, OmniRoute, FreeLLMAPI, LiteLLM, CLIProxyAPI, New API |
+| Anything else | Any server that speaks the OpenAI API |
 
 ```bash
 sdich providers                 # opens the window, with a link to each key page
@@ -88,6 +172,18 @@ sdich providers test groq
 Each provider holds a pool of keys. A key that gets a rate limit rests for the time the server
 asks, and the next key answers. When all keys of a provider rest, the next provider answers. A
 provider that cannot be reached or has a server error rests for 60 seconds, and the popup names it.
+
+<details>
+<summary>Routers and how sdich picks a model</summary>
+
+sdich expects a router at its usual local address, and **Set up** changes it. Paste the key that the
+router created. OmniRoute and FreeLLMAPI pick the model themselves (`auto`). For the others sdich picks a
+model with "free" in its name, never another one, because a router can sit in front of a paid account.
+
+**Set up** also lists the models of a provider that has a key. "Automatic" shows the model that sdich
+picks, and any other model in the list can be chosen instead, also a paid one.
+
+</details>
 
 ## Privacy
 
@@ -110,6 +206,21 @@ provider that cannot be reached or has a server error rests for 60 seconds, and 
   when sdich is not sure of the language. An unchanged answer is not pasted, a changed one is.
 - The tray icon needs a bar with a tray, such as Waybar or Quickshell.
 - Apps that do not offer the Wayland primary selection cannot be read. Use `sdich ocr` there.
+
+## Roadmap
+
+In this order, without dates:
+
+1. **Install without a build.** Ready-made binaries on GitHub and a package in the AUR.
+2. **Your own words.** A list of names and terms that the AI keeps or always translates the same way.
+3. **Answers as they are written.** Long AI translations appear word by word instead of all at once.
+4. **A history you control.** Find an earlier translation again. Off at first, stored only on your
+   machine, and cleared with one click.
+5. **More Wayland desktops.** Niri and Sway first.
+6. **macOS and Windows.** The core and the command line already build without a desktop.
+
+Missing something? [Open an issue](https://github.com/luukhoahoc/sdich/issues) and say what you
+wanted to do.
 
 ## Development
 
