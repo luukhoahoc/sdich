@@ -36,7 +36,7 @@ Phase 1, on both systems before anything else is built: select text in another a
 ### Phase 0: ground work
 - [x] T1 (AC-2): CI for Linux: format, lint, tests, release build (comes with R1)
 - [x] T2 (AC-2): CI builds and tests core and command line on Windows and macOS
-- [ ] T3 (AC-1): Put today's Hyprland code behind the `Desktop` interface, no change in behaviour, all end-to-end checks pass
+- [x] T3 (AC-1): Put today's Hyprland code behind the `Desktop` interface, no change in behaviour, all end-to-end checks pass
 - [ ] T4 (AC-12): Settings, log and theme folders per system. Light and dark follow the system where there is no Omarchy
 
 ### Phase 1: proof, then stop for the author
@@ -48,7 +48,7 @@ Phase 1, on both systems before anything else is built: select text in another a
 ### Phase 2: Windows
 - [ ] T9 (AC-3, AC-10): Selection through UI Automation on its own thread with a time limit; guarded copy as the last resort
 - [ ] T10 (AC-5): Paste, with every clipboard format saved and restored
-- [ ] T11 (AC-3, AC-13): Icons beside a mouse selection, without work while idle
+- [x] T11 (AC-3, AC-13): Icons beside a mouse selection, without work while idle
 - [ ] T12 (AC-4, AC-9): Popup placement with scaling and several monitors, close on a click outside
 - [ ] T13 (AC-11): Global hotkeys and their settings page
 - [ ] T14: Tray, notifications, start with Windows, one running copy, named pipe

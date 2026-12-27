@@ -1,0 +1,74 @@
+ok: sdich starts
+== chrome
+ok: chrome: the app is in front: sdich-test|The best tools disappear.|0|0|
+pointer over the text: text
+ok: chrome: icons beside the selection
+ok: chrome: the icons have their size: (98, 138, 158, 166)
+ok: chrome: the icon tells its name
+ok: chrome: a click opens the popup
+ok: chrome: the right text: The best tools disappear.
+ok: chrome: the app kept the focus: sdich-test|The best tools disappear.|0|0|
+ok: chrome: Replace changes the text: sdich-test|[dịch] The best tools disappear.|0|0|
+ok: chrome: no Enter, and the page never lost the focus
+ok: chrome: the popup says so
+ok: chrome: the popup goes away
+ok: chrome: the clipboard has its old content: copied before
+== edge
+ok: edge: the app is in front: sdich-test|The best tools disappear.|0|0|
+pointer over the text: text
+ok: edge: icons beside the selection
+ok: edge: the icons have their size: (98, 138, 158, 166)
+ok: edge: the icon tells its name
+ok: edge: a click opens the popup
+ok: edge: the right text: The best tools disappear.
+ok: edge: the app kept the focus: sdich-test|The best tools disappear.|0|0|
+ok: edge: Replace changes the text: sdich-test|[dịch] The best tools disappear.|0|0|
+ok: edge: no Enter, and the page never lost the focus
+ok: edge: the popup says so
+ok: edge: the popup goes away
+ok: edge: the clipboard has its old content: copied before
+== firefox
+ok: firefox: the app is in front: sdich-test|The best tools disappear.|0|0| — Mozilla Firefox
+pointer over the text: text
+ok: firefox: icons beside the selection
+ok: firefox: the icons have their size: (98, 192, 158, 220)
+ok: firefox: the icon tells its name
+ok: firefox: a click opens the popup
+ok: firefox: the right text: The best tools disappear.
+ok: firefox: the app kept the focus: sdich-test|The best tools disappear.|0|0| — Mozilla Firefox
+ok: firefox: Replace changes the text: sdich-test|[dịch] The best tools disappear.|0|0| — Mozilla Firefox
+ok: firefox: no Enter, and the page never lost the focus
+ok: firefox: the popup says so
+ok: firefox: the popup goes away
+ok: firefox: the clipboard has its old content: copied before
+== notepad, with the hotkeys
+ok: Ctrl+Alt+D opens the popup
+ok: the right text: The best tools disappear.
+ok: the app kept the focus: sdich-test.txt - Notepad
+ok: the languages open
+ok: Copy fills the clipboard: [dịch] The best tools disappear.
+ok: the popup can be pinned
+ok: a pinned popup stays after a click outside
+ok: a click outside closes it
+ok: Ctrl+Alt+R replaces: {'phase': 'done', 'text': '[dịch] The best tools disappear.', 'source': 'The best tools disappear.', 'target': 'vi', 'provider': 'custom', 'skipped': None, 'note': 'Đã thay thế. Nếu chữ không đổi thì chỗ đó không sửa được.', 'replaced': True, 'edited': False, 'pinned': False, 'languages': False}
+== the window of sdich
+ok: Ctrl+Alt+T opens the window
+ok: it is in front: sdich
+ok: typed text is translated: [dịch] Good tools stay out of the way.
+ok: the page general: general
+ok: the page translation: translation
+ok: the page smart: smart
+ok: the page hotkeys: hotkeys
+ok: the page appearance: appearance
+ok: the page about: about
+ok: the window closes
+ok: sdich still runs
+== start, idle, quit
+ok: no measurable work while idle for 8 s: 0.016 s of CPU
+ok: a second start ends: 0
+ok: and shows the window of the first
+ok: quit ends it
+== Google, without a key
+ok: Google translates: {'phase': 'done', 'text': 'Những công cụ tốt nhất biến mất.', 'source': 'The best tools disappear.', 'target': 'vi', 'provider': 'google', 'skipped': None, 'note': None, 'replaced': False, 'edited': False, 'pinned': False, 'languages': False}
+ok: and the text is replaced: Những công cụ tốt nhất biến mất.
+all checks passed

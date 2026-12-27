@@ -20,7 +20,18 @@ Two small programs on the modules that the app will use, `crates/platform/src/wi
 
 Each app has a control: the popup without the fix must take the focus with the same click. TextEdit on macOS is the exception, its control gave different results, so it is only noted.
 
+## The real sdich on Windows
+After the author approved the proof on 2026-12-27, the popup, icons, typing window, settings, hotkeys and tray of the Hyprland version were moved to Windows with the same interface code. Commit 0bc05db, https://github.com/luukhoahoc/sdich/actions/runs/52152550254:
+
+- `evidence/windows-app.txt`: 63 checks by `tests/windows/app.py`, which uses the program like a person in Chrome, Edge, Firefox and Notepad
+- `evidence/windows-popup-beside-hyprland.png`, `evidence/windows-settings-beside-hyprland.png`: the popup is 420 x 137 and the language list 420 x 294 pixels on both. The font is the one of the system
+- `evidence/windows-google.mp4`: pictures of the runner's screen, with the pointer drawn in afterwards. Google translates
+- `evidence/hyprland-e2e.txt`: the 18 end-to-end groups on Hyprland after the move. In an earlier run two groups failed once and passed in the next two runs, as v0.1.0 did
+
+Not run on Windows yet: VS Code, 150 % scale, a second monitor, the start with the session, keys in Credential Manager, clicks on the tray icon, and a real machine. Reading a region of the screen is missing.
+
 ## Learned
+- Version 0.1.0 lets a second daemon start beside the first on Linux: the lock was dropped as soon as the server listened. Fixed on this branch with a test.
 - GPUI needs no change on either system. On Windows sdich answers `WM_MOUSEACTIVATE` before GPUI sees it. On macOS the popup is a panel that takes the keyboard only if needed.
 - Windows: Notepad, Chrome and Edge tell their selection in 3 to 111 ms. Firefox tells nothing, so its text is copied, which took 0.3 to 1.1 s. T9 must make this faster.
 - macOS: Safari and TextEdit tell their selection. Chrome, Edge and Firefox told nothing, so their text is copied: 0.13 to 0.5 s on Apple silicon, up to 1.5 s on the slow Intel runner.
