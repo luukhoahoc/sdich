@@ -33,7 +33,7 @@ mod proof {
         INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT,
         KEYEVENTF_KEYUP, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOUSEEVENTF_LEFTDOWN,
         MOUSEEVENTF_LEFTUP, MOUSEINPUT, RegisterHotKey, SendInput, VIRTUAL_KEY, VK_A, VK_CONTROL,
-        VK_LMENU,
+        VK_D, VK_LMENU,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GetMessageW, GetWindowRect, GetWindowTextW, IsWindowVisible, MSG,
@@ -330,7 +330,45 @@ show();
                 report.check("password", false, format!("{error:#}"));
             }
         }
+        println!("== by hand");
+        if let Err(error) = like_the_user(folder, &page, &mut report) {
+            report.check("by hand", false, format!("{error:#}"));
+        }
         report.failed
+    }
+
+    /// Runs this program a second time without a folder and uses it like a person.
+    fn like_the_user(folder: &Path, page: &Path, report: &mut Report) -> Result<()> {
+        let log = folder.join("by-hand.txt");
+        let mut program = Command::new(std::env::current_exe()?)
+            .stdin(Stdio::null())
+            .stdout(std::fs::File::create(&log)?)
+            .spawn()?;
+        std::thread::sleep(Duration::from_secs(3));
+        let result = (|| {
+            let (_app, _) = start("notepad", "notepad.exe", folder, page)?;
+            press_select_all();
+            std::thread::sleep(Duration::from_millis(300));
+            press(&[(VK_CONTROL, false), (VK_LMENU, false), (VK_D, false)]);
+            std::thread::sleep(Duration::from_millis(60));
+            press(&[(VK_D, true), (VK_LMENU, true), (VK_CONTROL, true)]);
+            std::thread::sleep(Duration::from_secs(3));
+            let pointer = sdich_platform::windows::pointer()?;
+            click(pointer.x as i32 + 80, pointer.y as i32 + 60);
+            std::thread::sleep(Duration::from_secs(2));
+            press_select_all();
+            std::thread::sleep(Duration::from_millis(300));
+            selection::read(true)
+        })();
+        let _ = program.kill();
+        println!("{}", std::fs::read_to_string(&log)?);
+        let text = result?.text().unwrap_or_default();
+        report.check(
+            "capitals after the hotkey and a click",
+            text.trim() == SELECTED.to_uppercase(),
+            text,
+        );
+        Ok(())
     }
 
     /// Ends the app with all its processes.
