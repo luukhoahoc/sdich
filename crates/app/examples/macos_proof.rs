@@ -46,7 +46,7 @@ mod proof {
     const TRANSLATED: &str = "Hello, everyone";
     const COPIED_BEFORE: &str = "copied before, đã chép từ trước";
     const TITLE: &str = "sdich-proof";
-    const LIMIT: Duration = Duration::from_secs(420);
+    const LIMIT: Duration = Duration::from_secs(600);
     const PASSWORD_PAGE: &str = include_str!("proof/password.html");
     /// The title tells the text, the number of Enter keys and how often the page lost the focus.
     const PAGE: &str = include_str!("proof/page.html");
@@ -56,12 +56,13 @@ user_pref("browser.aboutwelcome.enabled", false);
 user_pref("datareporting.policy.dataSubmissionPolicyBypassNotification", true);
 user_pref("browser.shell.checkDefaultBrowser", false);
 "#;
+    const TEXTEDIT: (&str, &str, &str) = ("textedit", "TextEdit", "com.apple.TextEdit");
     const APPS: [(&str, &str, &str); 5] = [
-        ("textedit", "TextEdit", "com.apple.TextEdit"),
         ("safari", "Safari", "com.apple.Safari"),
         ("chrome", "Google Chrome", "com.google.Chrome"),
         ("edge", "Microsoft Edge", "com.microsoft.edgemac"),
         ("firefox", "Firefox", "org.mozilla.firefox"),
+        TEXTEDIT,
     ];
     const KEY_A: u16 = 0;
     const KEY_D: u16 = 2;
@@ -103,7 +104,6 @@ user_pref("browser.shell.checkDefaultBrowser", false);
         Close,
         /// Whether the popup has the keyboard.
         HasKeyboard(mpsc::Sender<bool>),
-        Quit,
     }
 
     type Orders = async_channel::Sender<Order>;
@@ -159,7 +159,6 @@ user_pref("browser.shell.checkDefaultBrowser", false);
         }
         let by_itself = folder.is_some();
         let (orders, inbox) = async_channel::unbounded();
-        let (done, result) = mpsc::channel();
         if by_itself {
             let folder = folder.clone().unwrap_or_default();
             std::thread::spawn(move || {
@@ -183,8 +182,8 @@ user_pref("browser.shell.checkDefaultBrowser", false);
                     |()| 0,
                 ),
             };
-            let _ = done.send(failed);
-            let _ = orders.send_blocking(Order::Quit);
+            // Quitting through GPUI ends the program with 0 on macOS, whatever failed.
+            std::process::exit(i32::from(failed > 0));
         });
         gpui_kit::application()
             // No icon in the Dock, and never the active app.
@@ -213,20 +212,12 @@ user_pref("browser.shell.checkDefaultBrowser", false);
                         match order {
                             Order::Open(order) => shown = open(order, cx).await,
                             Order::Close | Order::HasKeyboard(_) => {}
-                            Order::Quit => {
-                                cx.update(|cx| cx.quit());
-                                return;
-                            }
                         }
                     }
                 })
                 .detach();
             });
-        match result.try_recv() {
-            Ok(0) => Ok(()),
-            Ok(failed) => bail!("{failed} checks failed"),
-            Err(_) => bail!("the proof did not finish"),
-        }
+        Ok(())
     }
 
     fn translate_key() -> HotKey {
@@ -399,11 +390,15 @@ user_pref("browser.shell.checkDefaultBrowser", false);
         // Its first message closes after ten seconds.
         std::thread::sleep(Duration::from_secs(13));
         let result = (|| {
-            let _app = start(APPS[0], folder, "")?;
+            let _app = start(TEXTEDIT, folder, "")?;
             press(KEY_A, CGEventFlags::MaskCommand);
             std::thread::sleep(Duration::from_millis(300));
-            let hotkey = CGEventFlags::MaskControl | CGEventFlags::MaskAlternate;
-            press(KEY_D, hotkey);
+            hold_hotkey(true);
+            press(
+                KEY_D,
+                CGEventFlags::MaskControl | CGEventFlags::MaskAlternate,
+            );
+            hold_hotkey(false);
             std::thread::sleep(Duration::from_secs(3));
             let pointer = pointer()?;
             picture(&folder.join("by-hand.png"));
@@ -584,15 +579,9 @@ user_pref("browser.shell.checkDefaultBrowser", false);
         }
 
         // The user still holds the hotkey.
-        key(KEY_CONTROL, true, CGEventFlags::MaskControl);
-        key(
-            KEY_OPTION,
-            true,
-            CGEventFlags::MaskControl | CGEventFlags::MaskAlternate,
-        );
+        hold_hotkey(true);
         let replaced = replace(TRANSLATED);
-        key(KEY_OPTION, false, CGEventFlags::MaskControl);
-        key(KEY_CONTROL, false, CGEventFlags(0));
+        hold_hotkey(false);
         replaced?;
         std::thread::sleep(Duration::from_millis(500));
         let kept = clipboard::text();
@@ -699,6 +688,8 @@ user_pref("browser.shell.checkDefaultBrowser", false);
             CGEventType::LeftMouseUp,
         ] {
             let event = CGEvent::new_mouse_event(None, kind, CGPoint { x, y }, CGMouseButton::Left);
+            // Without this the click takes over the keys of the last event.
+            CGEvent::set_flags(event.as_deref(), CGEventFlags(0));
             if kind != CGEventType::MouseMoved {
                 CGEvent::set_integer_value_field(
                     event.as_deref(),
@@ -716,6 +707,18 @@ user_pref("browser.shell.checkDefaultBrowser", false);
         CGEvent::set_flags(event.as_deref(), flags);
         CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
         std::thread::sleep(Duration::from_millis(20));
+    }
+
+    /// Control and Option go down, or up again.
+    fn hold_hotkey(down: bool) {
+        let both = CGEventFlags::MaskControl | CGEventFlags::MaskAlternate;
+        if down {
+            key(KEY_CONTROL, true, CGEventFlags::MaskControl);
+            key(KEY_OPTION, true, both);
+        } else {
+            key(KEY_OPTION, false, CGEventFlags::MaskControl);
+            key(KEY_CONTROL, false, CGEventFlags(0));
+        }
     }
 
     fn press(letter: u16, flags: CGEventFlags) {

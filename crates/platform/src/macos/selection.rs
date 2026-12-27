@@ -11,7 +11,8 @@ use super::accessibility::{element_of, front_app, text_of};
 use super::{clipboard, input, is_allowed};
 use crate::Selection;
 
-const COPY_TIME: Duration = Duration::from_millis(400);
+/// A busy app copies late. Text that comes after this time would stay in the clipboard of the user.
+const COPY_TIME: Duration = Duration::from_millis(1500);
 /// A browser describes its page only after somebody asked for it.
 const SECOND_TRY: Duration = Duration::from_millis(80);
 

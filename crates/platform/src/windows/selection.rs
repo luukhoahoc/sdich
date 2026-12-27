@@ -19,7 +19,8 @@ use crate::Selection;
 
 /// An app that hangs must not hang sdich.
 const ANSWER_TIME: Duration = Duration::from_millis(800);
-const COPY_TIME: Duration = Duration::from_millis(400);
+/// A busy app copies late. Text that comes after this time would stay in the clipboard of the user.
+const COPY_TIME: Duration = Duration::from_millis(1500);
 /// A browser describes its page only after somebody asked for the first time.
 const SECOND_TRY: Duration = Duration::from_millis(80);
 /// The selection can belong to a parent of the element with focus.

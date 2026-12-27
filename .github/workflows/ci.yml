@@ -115,8 +115,6 @@ jobs:
           for app in "Google Chrome" "Microsoft Edge" Firefox; do
             sudo xattr -dr com.apple.quarantine "/Applications/$app.app" || true
           done
-          # The first start of TextEdit on a fresh Intel runner takes more than a minute.
-          echo warm >warm.txt && open -a TextEdit warm.txt && sleep 90 && killall TextEdit
       - name: Read, click and replace in real apps
         timeout-minutes: 12
         run: |
