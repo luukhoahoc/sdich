@@ -39,14 +39,14 @@ impl Surface {
         };
         let surface = self.clone();
         cx.open_window(options, move |window, cx| {
-            settle(&surface, size, window);
+            settle(&surface, size, window, cx);
             build(window, cx)
         })
     }
 
     /// Changes the size. The edge at the pointer stays where it is.
-    pub fn resize(&self, size: Size<Pixels>, window: &mut Window) {
-        fit(self, size, window);
+    pub fn resize(&self, size: Size<Pixels>, window: &mut Window, cx: &App) {
+        fit(self, size, window, cx);
     }
 
     fn display(&self, cx: &App) -> Option<DisplayId> {
@@ -90,9 +90,9 @@ mod layer {
         Point::default()
     }
 
-    pub fn settle(_: &Surface, _: Size<Pixels>, _: &mut Window) {}
+    pub fn settle(_: &Surface, _: Size<Pixels>, _: &mut Window, _: &App) {}
 
-    pub fn fit(_: &Surface, size: Size<Pixels>, window: &mut Window) {
+    pub fn fit(_: &Surface, size: Size<Pixels>, window: &mut Window, _: &App) {
         window.resize(size);
     }
 }
@@ -135,28 +135,30 @@ mod floating {
         }
     }
 
-    pub fn settle(surface: &Surface, size: Size<Pixels>, window: &mut Window) {
+    pub fn settle(surface: &Surface, size: Size<Pixels>, window: &mut Window, cx: &App) {
         window.set_window_title(surface.name);
         if let Some(handle) = handle(window) {
             // Without it a click takes the focus from the app. Replacing then refuses to paste.
             let _ = keep_inactive(handle);
         }
-        fit(surface, size, window);
+        fit(surface, size, window, cx);
     }
 
     /// GPUI's own resize would activate the window.
-    pub fn fit(surface: &Surface, size: Size<Pixels>, window: &mut Window) {
+    pub fn fit(surface: &Surface, size: Size<Pixels>, window: &mut Window, cx: &App) {
         let scale = window.scale_factor();
         let physical = |length: Pixels| (f32::from(length) * scale).round() as i32;
         let origin = origin(surface, size);
-        if let Some(handle) = handle(window) {
-            let _ = move_window(
-                handle,
-                physical(origin.x),
-                physical(origin.y),
-                physical(size.width),
-                physical(size.height),
-            );
-        }
+        let Some(handle) = handle(window) else {
+            return;
+        };
+        let (x, y) = (physical(origin.x), physical(origin.y));
+        let (width, height) = (physical(size.width), physical(size.height));
+        // Windows reports the new size at once. GPUI misses that while it updates a window, and
+        // would go on drawing in the old size.
+        cx.spawn(async move |_| {
+            let _ = move_window(handle, x, y, width, height);
+        })
+        .detach();
     }
 }

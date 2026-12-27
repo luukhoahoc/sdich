@@ -451,7 +451,19 @@ BROWSERS = {
 }
 
 
+class MouseKeys(ctypes.Structure):
+    _fields_ = [(name, wintypes.DWORD) for name in ["size", "flags", "speed", "time", "ctrl", "a", "b"]]
+
+
+def show_pointer():
+    """A machine without a mouse has no pointer, and then no app can say what is under it. Moving the
+    pointer with the number keys brings it back."""
+    keys = MouseKeys(size=ctypes.sizeof(MouseKeys), flags=3, speed=40, time=3000)
+    user32.SystemParametersInfoW(0x37, keys.size, ctypes.byref(keys), 0)
+
+
 def main():
+    show_pointer()
     settings()
     mock = subprocess.Popen([sys.executable, root / "tests" / "e2e" / "mock.py", str(PORT), str(work)])
     try:

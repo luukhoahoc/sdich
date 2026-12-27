@@ -464,8 +464,8 @@ impl Render for Popup {
                 move |bounds, window, cx| {
                     let wanted = bounds.size.height.ceil();
                     if (window.viewport_size().height - wanted).abs() > px(0.5) {
-                        window.defer(cx, move |window, _| {
-                            surface.resize(size(px(WIDTH), wanted), window);
+                        window.defer(cx, move |window, cx| {
+                            surface.resize(size(px(WIDTH), wanted), window, cx);
                         });
                     }
                 },
