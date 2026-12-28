@@ -345,7 +345,7 @@ user_pref("browser.shell.checkDefaultBrowser", false);
         clipboard::set_passing_text(text)?;
         input::paste()?;
         std::thread::sleep(Duration::from_millis(350));
-        clipboard::restore(saved)
+        clipboard::restore(&saved)
     }
 
     fn scenarios(folder: &Path, orders: &Orders) -> usize {

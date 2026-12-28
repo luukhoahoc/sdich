@@ -1,8 +1,8 @@
 //! The text selected in the app that has focus. Windows keeps no list of selections, so the app is
 //! asked through its accessibility interface. Only when that gives nothing is the text copied.
 
-use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::sync::{Mutex, mpsc};
+use std::time::Duration;
 
 use anyhow::Result;
 use windows::Win32::System::Com::{
@@ -12,15 +12,15 @@ use windows::Win32::UI::Accessibility::{
     CUIAutomation8, IUIAutomation2, IUIAutomationElement, IUIAutomationTextPattern,
     UIA_TextPatternId,
 };
+use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 use windows::core::Interface;
 
 use super::{clipboard, input};
 use crate::Selection;
+use crate::copying::{self, Source, TIMES, Watch};
 
 /// An app that hangs must not hang sdich.
 const ANSWER_TIME: Duration = Duration::from_millis(800);
-/// A busy app copies late. Text that comes after this time would stay in the clipboard of the user.
-const COPY_TIME: Duration = Duration::from_millis(1500);
 /// A browser describes its page only after somebody asked for the first time.
 const SECOND_TRY: Duration = Duration::from_millis(80);
 /// The selection can belong to a parent of the element with focus.
@@ -96,22 +96,45 @@ fn selected_in(element: &IUIAutomationElement) -> Option<String> {
     (!text.trim().is_empty()).then_some(text)
 }
 
+/// The app in front, by the number of its process.
+struct App(u32);
+
+impl Source for App {
+    type Saved = clipboard::Saved;
+
+    fn version(&self) -> i64 {
+        clipboard::version().into()
+    }
+
+    fn text(&self) -> Result<Option<String>> {
+        clipboard::text()
+    }
+
+    fn save(&self) -> Result<clipboard::Saved> {
+        clipboard::save()
+    }
+
+    fn restore(&self, saved: &clipboard::Saved) -> Result<()> {
+        clipboard::restore(saved)
+    }
+
+    fn press_copy(&self) -> Result<()> {
+        input::copy()
+    }
+
+    fn is_from_app(&self) -> bool {
+        clipboard::owner() == Some(self.0)
+    }
+
+    fn user_can_copy(&self) -> bool {
+        input::user_can_copy()
+    }
+}
+
 /// Presses Ctrl+C and gives the clipboard its old content back.
 pub fn copy() -> Result<Selection> {
-    let saved = clipboard::save()?;
-    let before = clipboard::version();
-    input::copy()?;
-    let deadline = Instant::now() + COPY_TIME;
-    while clipboard::version() == before {
-        if Instant::now() > deadline {
-            return Ok(Selection::Nothing);
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    let text = clipboard::text();
-    clipboard::restore(saved)?;
-    Ok(match text? {
-        Some(text) => Selection::Copied(text),
-        None => Selection::Nothing,
-    })
+    static WATCH: Mutex<Option<Watch>> = Mutex::new(None);
+    let app = App(super::process_of(unsafe { GetForegroundWindow() }));
+    let text = copying::copy(app, &TIMES, &WATCH)?;
+    Ok(text.map_or(Selection::Nothing, Selection::Copied))
 }

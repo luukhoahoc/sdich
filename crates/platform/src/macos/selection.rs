@@ -1,7 +1,8 @@
 //! The text selected in the app in front. The app is asked through its accessibility interface. Only
 //! when that gives nothing is the text copied.
 
-use std::time::{Duration, Instant};
+use std::sync::Mutex;
+use std::time::Duration;
 
 use anyhow::{Result, bail};
 use objc2_application_services::AXUIElement;
@@ -10,9 +11,8 @@ use objc2_core_foundation::{CFBoolean, CFString};
 use super::accessibility::{element_of, front_app, text_of};
 use super::{clipboard, input, is_allowed};
 use crate::Selection;
+use crate::copying::{self, Source, TIMES, Watch};
 
-/// A busy app copies late. Text that comes after this time would stay in the clipboard of the user.
-const COPY_TIME: Duration = Duration::from_millis(1500);
 /// A browser describes its page only after somebody asked for it.
 const SECOND_TRY: Duration = Duration::from_millis(80);
 
@@ -61,27 +61,46 @@ fn ask_focused(app: &AXUIElement) -> Selection {
     }
 }
 
+struct App;
+
+impl Source for App {
+    type Saved = clipboard::Saved;
+
+    fn version(&self) -> i64 {
+        clipboard::version() as i64
+    }
+
+    fn text(&self) -> Result<Option<String>> {
+        Ok(clipboard::text())
+    }
+
+    fn save(&self) -> Result<clipboard::Saved> {
+        Ok(clipboard::save())
+    }
+
+    fn restore(&self, saved: &clipboard::Saved) -> Result<()> {
+        clipboard::restore(saved)
+    }
+
+    fn press_copy(&self) -> Result<()> {
+        input::copy()
+    }
+
+    fn is_from_app(&self) -> bool {
+        !clipboard::is_own()
+    }
+
+    fn user_can_copy(&self) -> bool {
+        input::user_can_copy()
+    }
+}
+
 /// Presses Command+C and gives the clipboard its old content back.
 pub fn copy() -> Result<Selection> {
+    static WATCH: Mutex<Option<Watch>> = Mutex::new(None);
     if unsafe { IsSecureEventInputEnabled() } != 0 {
         return Ok(Selection::Password);
     }
-    let saved = clipboard::save();
-    let before = clipboard::version();
-    input::copy()?;
-    let deadline = Instant::now() + COPY_TIME;
-    while clipboard::version() == before {
-        if Instant::now() > deadline {
-            return Ok(Selection::Nothing);
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    // An app empties the clipboard first and fills it a moment later.
-    let mut text = clipboard::text();
-    while text.is_none() && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(5));
-        text = clipboard::text();
-    }
-    clipboard::restore(saved)?;
+    let text = copying::copy(App, &TIMES, &WATCH)?;
     Ok(text.map_or(Selection::Nothing, Selection::Copied))
 }

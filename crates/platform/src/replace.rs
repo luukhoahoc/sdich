@@ -50,7 +50,7 @@ pub fn paste_over(
     // Runs after a failure too. Something copied in the meantime belongs to the user and stays.
     let still_ours = clipboard::text().map_or(true, |now| now.as_deref() == Some(text.as_str()));
     if still_ours {
-        clipboard::restore(saved)?;
+        clipboard::restore(&saved)?;
     }
     outcome
 }

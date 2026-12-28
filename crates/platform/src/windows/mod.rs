@@ -117,9 +117,7 @@ fn window_at(point: POINT) -> HWND {
 }
 
 fn is_own_window(point: POINT) -> bool {
-    let mut id = 0;
-    unsafe { GetWindowThreadProcessId(window_at(point), Some(&mut id)) };
-    id == std::process::id()
+    process_of(window_at(point)) == std::process::id()
 }
 
 /// Reads the title without asking the window, which could be busy.
@@ -179,13 +177,18 @@ pub fn active_window() -> Option<ActiveWindow> {
     })
 }
 
-fn program(window: HWND) -> Option<String> {
+fn process_of(window: HWND) -> u32 {
     let mut id = 0;
+    unsafe { GetWindowThreadProcessId(window, Some(&mut id)) };
+    id
+}
+
+fn program(window: HWND) -> Option<String> {
     let mut path = [0u16; 1024];
     let mut length = path.len() as u32;
     unsafe {
-        GetWindowThreadProcessId(window, Some(&mut id));
-        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, id).ok()?;
+        let process =
+            OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_of(window)).ok()?;
         let found = QueryFullProcessImageNameW(
             process,
             PROCESS_NAME_WIN32,

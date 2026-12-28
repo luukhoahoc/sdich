@@ -83,9 +83,9 @@ pub fn save() -> Result<Saved> {
     Ok(Saved(content.map(|content| (kind.to_string(), content))))
 }
 
-pub fn restore(saved: Saved) -> Result<()> {
-    match saved.0 {
-        Some((kind, content)) => copy(&["--sensitive", "--type", &kind], &content),
+pub fn restore(saved: &Saved) -> Result<()> {
+    match &saved.0 {
+        Some((kind, content)) => copy(&["--sensitive", "--type", kind], content),
         None => copy(&["--clear"], b""),
     }
 }

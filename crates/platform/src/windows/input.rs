@@ -6,8 +6,8 @@ use anyhow::{Result, bail};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT,
     KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, MapVirtualKeyW, SendInput,
-    VIRTUAL_KEY, VK_C, VK_CONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_RMENU, VK_RSHIFT, VK_RWIN,
-    VK_V,
+    VIRTUAL_KEY, VK_APPS, VK_C, VK_CONTROL, VK_INSERT, VK_LBUTTON, VK_LMENU, VK_LSHIFT, VK_LWIN,
+    VK_MBUTTON, VK_RBUTTON, VK_RETURN, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SNAPSHOT, VK_V, VK_X,
 };
 
 /// No keyboard has this key. Pressed while Alt or Win is down, it keeps the release from opening a
@@ -64,6 +64,23 @@ fn with_control(letter: VIRTUAL_KEY) -> Result<()> {
 
 pub fn copy() -> Result<()> {
     with_control(VK_C)
+}
+
+/// Whether a mouse button or a key is down that can copy something, also from a menu.
+pub fn user_can_copy() -> bool {
+    [
+        VK_LBUTTON,
+        VK_RBUTTON,
+        VK_MBUTTON,
+        VK_C,
+        VK_X,
+        VK_INSERT,
+        VK_APPS,
+        VK_RETURN,
+        VK_SNAPSHOT,
+    ]
+    .into_iter()
+    .any(|key| unsafe { GetAsyncKeyState(key.0.into()) } < 0)
 }
 
 pub fn paste() -> Result<()> {

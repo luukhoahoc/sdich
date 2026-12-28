@@ -5,7 +5,7 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL};
 use windows::Win32::System::DataExchange::{
-    CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData,
+    CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData, GetClipboardOwner,
     GetClipboardSequenceNumber, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
 };
 use windows::Win32::System::Memory::{
@@ -118,6 +118,11 @@ pub fn version() -> u32 {
     unsafe { GetClipboardSequenceNumber() }
 }
 
+/// The process that filled the clipboard, unless it hides that.
+pub fn owner() -> Option<u32> {
+    unsafe { GetClipboardOwner() }.ok().map(super::process_of)
+}
+
 pub fn text() -> Result<Option<String>> {
     Ok(Open::new()?.text())
 }
@@ -153,7 +158,7 @@ pub fn save() -> Result<Saved> {
     Ok(Saved(formats))
 }
 
-pub fn restore(saved: Saved) -> Result<()> {
+pub fn restore(saved: &Saved) -> Result<()> {
     let clipboard = Open::new()?;
     unsafe { EmptyClipboard()? };
     for (format, content) in &saved.0 {

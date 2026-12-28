@@ -1,5 +1,7 @@
 //! What sdich needs from the desktop: Hyprland on Linux, and Windows. Both offer the same names.
 
+#[cfg(any(windows, target_os = "macos", test))]
+mod copying;
 pub mod placement;
 
 #[cfg(target_os = "linux")]

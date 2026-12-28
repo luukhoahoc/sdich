@@ -278,7 +278,7 @@ user_pref("browser.shell.checkDefaultBrowser", false);
                 clipboard::set_passing_text(&capitals)?;
                 input::paste()?;
                 std::thread::sleep(Duration::from_millis(350));
-                clipboard::restore(saved)?;
+                clipboard::restore(&saved)?;
                 println!("   pasted, the clipboard has its old content back");
             }
         }
@@ -524,7 +524,7 @@ user_pref("browser.shell.checkDefaultBrowser", false);
         input::paste()?;
         std::thread::sleep(Duration::from_millis(350));
         press(&[(VK_LMENU, true), (VK_CONTROL, true)]);
-        clipboard::restore(saved)?;
+        clipboard::restore(&saved)?;
         std::thread::sleep(Duration::from_millis(500));
         let kept = clipboard::text()?;
         report.check(

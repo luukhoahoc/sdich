@@ -1,5 +1,7 @@
 //! The clipboard, with everything the user had in it.
 
+use std::sync::atomic::{AtomicIsize, Ordering};
+
 use anyhow::{Result, bail};
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
@@ -9,9 +11,17 @@ use objc2_foundation::{NSArray, NSData, NSString};
 /// Clipboard managers do not keep content with this mark. See http://nspasteboard.org.
 const PASSING: &str = "org.nspasteboard.TransientType";
 
+/// The version of the last content from sdich.
+static OWN: AtomicIsize = AtomicIsize::new(-1);
+
 /// Goes up with every change.
 pub fn version() -> isize {
     NSPasteboard::generalPasteboard().changeCount()
+}
+
+/// Whether sdich filled the clipboard. macOS does not tell which other app did.
+pub fn is_own() -> bool {
+    version() == OWN.load(Ordering::Relaxed)
 }
 
 pub fn text() -> Option<String> {
@@ -22,7 +32,8 @@ pub fn text() -> Option<String> {
 
 fn write(items: Vec<Retained<NSPasteboardItem>>) -> Result<()> {
     let clipboard = NSPasteboard::generalPasteboard();
-    clipboard.clearContents();
+    // Writing to a cleared clipboard does not change its version again.
+    OWN.store(clipboard.clearContents(), Ordering::Relaxed);
     if items.is_empty() {
         return Ok(());
     }
@@ -67,11 +78,11 @@ pub fn save() -> Saved {
     Saved(items.collect())
 }
 
-pub fn restore(saved: Saved) -> Result<()> {
-    let items = saved.0.into_iter().map(|types| {
+pub fn restore(saved: &Saved) -> Result<()> {
+    let items = saved.0.iter().map(|types| {
         let item = NSPasteboardItem::new();
         for (name, content) in types {
-            item.setData_forType(&NSData::with_bytes(&content), &NSString::from_str(&name));
+            item.setData_forType(&NSData::with_bytes(content), &NSString::from_str(name));
         }
         // It is in the history already, from when the user copied it.
         item.setData_forType(&NSData::new(), &NSString::from_str(PASSING));
