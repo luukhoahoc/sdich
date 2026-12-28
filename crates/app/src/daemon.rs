@@ -567,6 +567,9 @@ async fn open_main(
             })
             .is_ok()
     });
+    // sdich is never the app in front, so its window has to ask for that.
+    #[cfg(target_os = "macos")]
+    cx.update(|cx| cx.activate(true));
     let (window, view) = match shown {
         Some(main) => main,
         None => {
@@ -574,8 +577,8 @@ async fn open_main(
                 let keys = daemon.read(cx).keys.clone();
                 daemon.update(cx, |daemon, cx| daemon.refresh_theme(cx));
                 open_window(window::options(cx), cx, move |window, cx| {
-                    // Windows leaves a new window of a background program behind the others.
-                    #[cfg(windows)]
+                    // A new window of a background program stays behind the others.
+                    #[cfg(any(windows, target_os = "macos"))]
                     window.activate_window();
                     cx.new(|cx| MainWindow::new(weak, translator, keys, tab, window, cx))
                 })
@@ -619,6 +622,11 @@ fn follow_requests(cx: &mut Context<Daemon>) -> async_channel::Sender<Request> {
             // Nobody else sees why a key or the tray did nothing.
             if let (false, Some(reason)) = (answer.ok, answer.data.as_str()) {
                 daemon.read_with(cx, |daemon, _| daemon.notify(reason));
+                // The window explains the missing permission, also when notifications are off.
+                #[cfg(target_os = "macos")]
+                if !sdich_platform::macos::is_allowed() {
+                    let _ = handle(&daemon, Request::Input, cx).await;
+                }
             }
         }
     })
@@ -649,7 +657,7 @@ fn system_palette(desktop: &Desktop, cx: &App) -> Palette {
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 fn system_palette(_: &Desktop, cx: &App) -> Palette {
     light_or_dark(cx)
 }

@@ -115,6 +115,8 @@ impl MainWindow {
             _typing: typing,
         };
         this.show(tab, window, cx);
+        #[cfg(target_os = "macos")]
+        crate::permission::watch(cx);
         this
     }
 
@@ -357,8 +359,15 @@ impl MainWindow {
 
 impl Render for MainWindow {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         crate::surface::paint_frame(_window, cx.theme().mode.is_dark());
+        #[cfg(target_os = "macos")]
+        if !sdich_platform::macos::is_allowed() {
+            return crate::permission::screen(cx)
+                .bg(cx.theme().background)
+                .text_color(cx.theme().foreground)
+                .into_any_element();
+        }
         div()
             .size_full()
             .flex()
@@ -380,5 +389,6 @@ impl Render for MainWindow {
                         body.child(self.settings.clone())
                     }),
             )
+            .into_any_element()
     }
 }

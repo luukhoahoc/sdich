@@ -12,7 +12,7 @@ use crate::smart::{Keep, Smart};
 pub const FILE: &str = "config.toml";
 /// Languages kept at the top of the list in the popup.
 const RECENT: usize = 3;
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 const TERMINALS: [&str; 6] = [
     "kitty",
     "com.mitchellh.ghostty",
@@ -20,6 +20,17 @@ const TERMINALS: [&str; 6] = [
     "alacritty",
     "foot",
     "org.wezfurlong.wezterm",
+];
+/// Bundle identifiers.
+#[cfg(target_os = "macos")]
+const TERMINALS: [&str; 7] = [
+    "com.apple.Terminal",
+    "com.googlecode.iterm2",
+    "com.mitchellh.ghostty",
+    "net.kovidgoyal.kitty",
+    "org.alacritty",
+    "com.github.wez.wezterm",
+    "dev.warp.Warp-Stable",
 ];
 /// Names of programs.
 #[cfg(windows)]
@@ -236,9 +247,10 @@ impl Config {
 
     /// The chosen language of the interface, or the one of the system.
     pub fn ui(&self) -> Ui {
-        #[cfg(not(windows))]
+        #[cfg(target_os = "linux")]
         let system = |name: &str| std::env::var(name).ok();
-        #[cfg(windows)]
+        // An app that was opened here has no `LANG`.
+        #[cfg(any(windows, target_os = "macos"))]
         let system = |_: &str| sys_locale::get_locale();
         self.language.unwrap_or_else(|| Ui::of_system(system))
     }

@@ -22,12 +22,12 @@ unsafe extern "C" {
     fn IsSecureEventInputEnabled() -> u8;
 }
 
-pub fn read() -> Result<Selection> {
+pub fn read(may_copy: bool) -> Result<Selection> {
     if !is_allowed() {
-        bail!("macOS does not let sdich read other apps yet");
+        bail!("{}", super::NOT_ALLOWED);
     }
     match ask() {
-        Selection::Nothing => copy(),
+        Selection::Nothing if may_copy => copy(),
         found => Ok(found),
     }
 }
@@ -78,7 +78,7 @@ impl Source for App {
     }
 
     fn save(&self) -> Result<clipboard::Saved> {
-        Ok(clipboard::save())
+        clipboard::save()
     }
 
     fn restore(&self, saved: &clipboard::Saved) -> Result<()> {

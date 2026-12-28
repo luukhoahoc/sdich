@@ -34,7 +34,7 @@ fn write(key: PCWSTR, name: PCWSTR, value: &str) -> Result<()> {
 }
 
 /// Starts `program` with `argument` when the user signs in, or no longer does.
-pub fn start_with_windows(program: &Path, argument: &str, on: bool) -> Result<()> {
+pub fn start_at_login(program: &Path, argument: &str, on: bool) -> Result<()> {
     if on {
         return write(
             START_KEY,

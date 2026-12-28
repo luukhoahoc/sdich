@@ -1,5 +1,5 @@
-//! What sdich needs from the desktop: Hyprland or KDE Plasma on Linux, and Windows. All offer the
-//! same names.
+//! What sdich needs from the desktop: Hyprland or KDE Plasma on Linux, Windows and macOS. All offer
+//! the same names.
 
 #[cfg(any(windows, target_os = "macos", test))]
 mod copying;
@@ -17,7 +17,7 @@ mod linux;
 pub mod macos;
 #[cfg(target_os = "linux")]
 pub mod plasma;
-#[cfg(any(target_os = "linux", windows))]
+#[cfg(any(target_os = "linux", windows, target_os = "macos"))]
 pub mod replace;
 #[cfg(target_os = "linux")]
 pub mod watch;
@@ -26,6 +26,8 @@ pub mod windows;
 
 #[cfg(target_os = "linux")]
 pub use linux::{ClickWatch, Desktop};
+#[cfg(target_os = "macos")]
+pub use macos::{ClickWatch, Desktop, clipboard, watch};
 #[cfg(windows)]
 pub use windows::{ClickWatch, Desktop, clipboard, watch};
 

@@ -1,19 +1,19 @@
 //! The keys that run sdich. Each system keeps them in its own way: Hyprland in `sdich.lua`, KDE in its
-//! own settings, Windows in the settings of sdich.
+//! own settings, Windows and macOS in the settings of sdich.
 
 #[cfg(target_os = "linux")]
 mod hyprland;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(any(windows, target_os = "macos"))]
+mod own;
 #[cfg(target_os = "linux")]
 mod plasma;
-#[cfg(windows)]
-mod windows;
 
 #[cfg(target_os = "linux")]
 pub use self::linux::{COMMANDS, Keys, MODIFIERS};
-#[cfg(windows)]
-pub use self::windows::{COMMANDS, Keys, MODIFIERS};
+#[cfg(any(windows, target_os = "macos"))]
+pub use self::own::{COMMANDS, Keys, MODIFIERS};
 
 use crate::text::tr;
 
@@ -61,8 +61,8 @@ pub fn split(keys: &str) -> Option<(u32, String)> {
         mods |= match part.as_str() {
             "SHIFT" => 1,
             "CTRL" | "CONTROL" => 4,
-            "ALT" => 8,
-            "SUPER" | "WIN" => 64,
+            "ALT" | "OPTION" => 8,
+            "SUPER" | "WIN" | "CMD" => 64,
             _ => return None,
         };
     }

@@ -33,9 +33,11 @@ pub const NAME_WIDTH: f32 = 160.0;
 const PROMPT_HEIGHT: f32 = 118.0;
 
 // In the order of the names in `Field::choices`.
-/// Apps as an example: window classes, or programs on Windows.
+/// Apps as an example: window classes, programs on Windows, or bundle names on macOS.
 const APPS: &str = if cfg!(windows) {
     "chrome, code"
+} else if cfg!(target_os = "macos") {
+    "com.google.Chrome, com.apple.Terminal"
 } else {
     "kitty, code"
 };
@@ -557,6 +559,11 @@ impl SettingsView {
                                 "Window classes, separated by commas",
                                 "Tên lớp cửa sổ, cách nhau bằng dấu phẩy",
                             )
+                        } else if cfg!(target_os = "macos") {
+                            tr(
+                                "Bundle identifiers of apps, separated by commas",
+                                "Bundle identifier của app, cách nhau bằng dấu phẩy",
+                            )
                         } else {
                             tr(
                                 "Names of programs, separated by commas",
@@ -853,6 +860,8 @@ impl SettingsView {
 fn system_colours() -> &'static str {
     #[cfg(windows)]
     return tr("Follow Windows", "Theo Windows");
+    #[cfg(target_os = "macos")]
+    return tr("Follow macOS", "Theo macOS");
     #[cfg(target_os = "linux")]
     if sdich_platform::plasma::is_session() {
         tr("Follow KDE", "Theo KDE")

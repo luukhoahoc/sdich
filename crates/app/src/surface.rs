@@ -4,7 +4,7 @@ use gpui_kit::*;
 use sdich_platform::Monitor;
 use sdich_platform::placement::{Placement, Side};
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 use floating::{fit, kind, origin, settle};
 #[cfg(target_os = "linux")]
 use layer::{fit, kind, origin, settle};
@@ -12,7 +12,7 @@ use layer::{fit, kind, origin, settle};
 /// What a surface is called, and where it goes.
 #[derive(Clone)]
 pub struct Surface {
-    /// Its name in the compositor, or its title on Windows.
+    /// Its name in the compositor, or its title on Windows and macOS.
     pub name: &'static str,
     pub placement: Placement,
     pub monitor: Monitor,
@@ -31,7 +31,7 @@ impl Surface {
             display_id: self.display(cx),
             window_background: WindowBackgroundAppearance::Transparent,
             window_bounds: Some(WindowBounds::Windowed(Bounds {
-                origin: origin(self, size),
+                origin: origin(self, size, cx),
                 size,
             })),
             kind: kind(self),
@@ -49,6 +49,7 @@ impl Surface {
         fit(self, size, window, cx);
     }
 
+    #[cfg(not(target_os = "macos"))]
     fn display(&self, cx: &App) -> Option<DisplayId> {
         let origin = point(px(self.monitor.x), px(self.monitor.y));
         cx.displays()
@@ -58,6 +59,15 @@ impl Surface {
                 display.visible_bounds().origin == origin || display.bounds().origin == origin
             })
             .map(|display| display.id())
+    }
+
+    /// GPUI starts every display of macOS at zero, so the number of the display is compared.
+    #[cfg(target_os = "macos")]
+    fn display(&self, cx: &App) -> Option<DisplayId> {
+        cx.displays()
+            .into_iter()
+            .map(|display| display.id())
+            .find(|id| u64::from(*id).to_string() == self.monitor.name)
     }
 }
 
@@ -86,7 +96,7 @@ mod layer {
     }
 
     /// The margins place a layer surface.
-    pub fn origin(_: &Surface, _: Size<Pixels>) -> Point<Pixels> {
+    pub fn origin(_: &Surface, _: Size<Pixels>, _: &App) -> Point<Pixels> {
         Point::default()
     }
 
@@ -105,9 +115,20 @@ pub fn paint_frame(window: &Window, dark: bool) {
     }
 }
 
-#[cfg(windows)]
+/// Gives the title bar of a normal window the colours of sdich.
+#[cfg(target_os = "macos")]
+pub fn paint_frame(window: &Window, dark: bool) {
+    if let Some(frame) = floating::handle(window) {
+        frame.paint(dark);
+    }
+}
+
+#[cfg(any(windows, target_os = "macos"))]
 mod floating {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    #[cfg(target_os = "macos")]
+    use sdich_platform::macos::{Frame, frame_of, keep_inactive};
+    #[cfg(windows)]
     use sdich_platform::windows::{keep_inactive, move_window};
 
     use super::*;
@@ -116,7 +137,8 @@ mod floating {
         WindowKind::PopUp
     }
 
-    pub fn origin(surface: &Surface, size: Size<Pixels>) -> Point<Pixels> {
+    /// The top left corner in the monitor, from the top left corner of the monitor.
+    fn inside(surface: &Surface, size: Size<Pixels>) -> (f32, f32) {
         let Surface {
             placement, monitor, ..
         } = surface;
@@ -124,9 +146,42 @@ mod floating {
             Side::Below => placement.margin,
             Side::Above => monitor.height - placement.margin - f32::from(size.height),
         };
-        point(px(monitor.x + placement.left), px(monitor.y + top))
+        (placement.left, top)
     }
 
+    /// The top left corner in the space that all monitors share.
+    fn global(surface: &Surface, size: Size<Pixels>) -> (f32, f32) {
+        let (left, top) = inside(surface, size);
+        (surface.monitor.x + left, surface.monitor.y + top)
+    }
+
+    #[cfg(windows)]
+    pub fn origin(surface: &Surface, size: Size<Pixels>, _: &App) -> Point<Pixels> {
+        let (x, y) = global(surface, size);
+        point(px(x), px(y))
+    }
+
+    /// GPUI counts from the corner of the display, and the monitor starts under the menu bar.
+    #[cfg(target_os = "macos")]
+    pub fn origin(surface: &Surface, size: Size<Pixels>, cx: &App) -> Point<Pixels> {
+        let start = surface
+            .display(cx)
+            .and_then(|id| cx.displays().into_iter().find(|display| display.id() == id))
+            .map(|display| display.visible_bounds().origin)
+            .unwrap_or_default();
+        let (left, top) = inside(surface, size);
+        start + point(px(left), px(top))
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn handle(window: &Window) -> Option<Frame> {
+        match HasWindowHandle::window_handle(window).ok()?.as_raw() {
+            RawWindowHandle::AppKit(raw) => frame_of(raw.ns_view.as_ptr()).ok(),
+            _ => None,
+        }
+    }
+
+    #[cfg(windows)]
     pub fn handle(window: &Window) -> Option<isize> {
         // `Window` has a method of the same name that returns another handle.
         match HasWindowHandle::window_handle(window).ok()?.as_raw() {
@@ -137,22 +192,43 @@ mod floating {
 
     pub fn settle(surface: &Surface, size: Size<Pixels>, window: &mut Window, cx: &App) {
         window.set_window_title(surface.name);
+        // Without it a click takes the focus from the app. Replacing then refuses to paste.
+        #[cfg(windows)]
         if let Some(handle) = handle(window) {
-            // Without it a click takes the focus from the app. Replacing then refuses to paste.
             let _ = keep_inactive(handle);
+        }
+        #[cfg(target_os = "macos")]
+        if let Ok(RawWindowHandle::AppKit(raw)) =
+            HasWindowHandle::window_handle(window).map(|handle| handle.as_raw())
+        {
+            let _ = keep_inactive(raw.ns_view.as_ptr());
         }
         fit(surface, size, window, cx);
     }
 
+    /// GPUI's own resize keeps the bottom left corner, so the popup would grow upwards.
+    #[cfg(target_os = "macos")]
+    pub fn fit(surface: &Surface, size: Size<Pixels>, window: &mut Window, cx: &App) {
+        let (x, y) = global(surface, size);
+        let (width, height) = (f32::from(size.width), f32::from(size.height));
+        let Some(frame) = handle(window) else {
+            return;
+        };
+        // Later, because GPUI misses a new size that comes while it updates the window.
+        cx.spawn(async move |_| frame.move_to(x, y, width, height))
+            .detach();
+    }
+
     /// GPUI's own resize would activate the window.
+    #[cfg(windows)]
     pub fn fit(surface: &Surface, size: Size<Pixels>, window: &mut Window, cx: &App) {
         let scale = window.scale_factor();
         let physical = |length: Pixels| (f32::from(length) * scale).round() as i32;
-        let origin = origin(surface, size);
+        let (x, y) = global(surface, size);
         let Some(handle) = handle(window) else {
             return;
         };
-        let (x, y) = (physical(origin.x), physical(origin.y));
+        let (x, y) = (physical(px(x)), physical(px(y)));
         let (width, height) = (physical(size.width), physical(size.height));
         // Windows reports the new size at once. GPUI misses that while it updates a window, and
         // would go on drawing in the old size.

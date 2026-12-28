@@ -313,7 +313,7 @@ user_pref("browser.shell.checkDefaultBrowser", false);
     fn one_by_hand(orders: &Orders) -> Result<()> {
         let front = active_window().context("no app is in front")?;
         let started = Instant::now();
-        let found = selection::read()?;
+        let found = selection::read(true)?;
         let way = match &found {
             Selection::Told(_) => "told by the app",
             Selection::Copied(_) => "copied",
@@ -341,7 +341,7 @@ user_pref("browser.shell.checkDefaultBrowser", false);
     }
 
     fn replace(text: &str) -> Result<()> {
-        let saved = clipboard::save();
+        let saved = clipboard::save()?;
         clipboard::set_passing_text(text)?;
         input::paste()?;
         std::thread::sleep(Duration::from_millis(350));
@@ -498,7 +498,7 @@ user_pref("browser.shell.checkDefaultBrowser", false);
     fn password(app: (&str, &str, &str), folder: &Path, report: &mut Report) -> Result<()> {
         let _app = start(app, folder, "password.html")?;
         let version = clipboard::version();
-        let found = selection::read()?;
+        let found = selection::read(true)?;
         let now = clipboard::version();
         report.check(
             "a password is not read or copied",
@@ -526,7 +526,7 @@ user_pref("browser.shell.checkDefaultBrowser", false);
         clipboard::set_text(COPIED_BEFORE)?;
         for attempt in 1..=2 {
             let started = Instant::now();
-            let found = selection::read()?;
+            let found = selection::read(true)?;
             let time = started.elapsed().as_millis();
             let detail = format!("attempt {attempt}, {time} ms, {found:?}");
             let passed = found.text().as_deref().map(str::trim) == Some(SELECTED);
@@ -539,7 +539,7 @@ user_pref("browser.shell.checkDefaultBrowser", false);
             matches!(&copied, Selection::Copied(text) if text == SELECTED),
             format!("{copied:?}"),
         );
-        let kept = clipboard::text();
+        let kept = clipboard::text()?;
         report.check(
             "clipboard after reading",
             kept.as_deref() == Some(COPIED_BEFORE),
@@ -584,7 +584,7 @@ user_pref("browser.shell.checkDefaultBrowser", false);
         hold_hotkey(false);
         replaced?;
         std::thread::sleep(Duration::from_millis(500));
-        let kept = clipboard::text();
+        let kept = clipboard::text()?;
         report.check(
             "clipboard after replacing",
             kept.as_deref() == Some(COPIED_BEFORE),
@@ -597,7 +597,7 @@ user_pref("browser.shell.checkDefaultBrowser", false);
         } else {
             press(KEY_A, CGEventFlags::MaskCommand);
             std::thread::sleep(Duration::from_millis(300));
-            let now = selection::read()?;
+            let now = selection::read(true)?;
             let passed = now.clone().text().as_deref().map(str::trim) == Some(TRANSLATED);
             report.check("replace", passed, format!("{now:?}"));
         }

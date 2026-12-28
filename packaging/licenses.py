@@ -6,7 +6,9 @@ import pathlib
 import subprocess
 import sys
 
-TARGET = "x86_64-pc-windows-msvc" if sys.platform == "win32" else "x86_64-unknown-linux-gnu"
+TARGET = {"win32": "x86_64-pc-windows-msvc", "darwin": "aarch64-apple-darwin"}.get(
+    sys.platform, "x86_64-unknown-linux-gnu"
+)
 NAMES = ("LICENSE", "LICENCE", "COPYING", "NOTICE", "UNLICENSE", "COPYRIGHT")
 
 

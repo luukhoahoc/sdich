@@ -1,4 +1,4 @@
-//! Hotkeys that sdich registers itself. They are kept in the settings.
+//! Hotkeys that sdich registers itself, on Windows and macOS. They are kept in the settings.
 
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
@@ -6,6 +6,9 @@ use std::sync::{Arc, OnceLock};
 use sdich_core::ipc::Request;
 use sdich_core::translator::Translator;
 use sdich_platform::Desktop;
+#[cfg(target_os = "macos")]
+use sdich_platform::macos::{hotkeys, session};
+#[cfg(windows)]
 use sdich_platform::windows::{hotkeys, session};
 
 use super::{Hotkeys, name, refused, split};
@@ -13,20 +16,38 @@ use crate::BACKGROUND;
 use crate::text::tr;
 
 /// The commands a key can run, with the keys they have at first.
+#[cfg(windows)]
 const FIRST: [(&str, &str); 4] = [
     ("selection", "CTRL + ALT + D"),
     ("replace", "CTRL + ALT + R"),
     ("input", "CTRL + ALT + T"),
     ("smart", "CTRL + ALT + E"),
 ];
+#[cfg(target_os = "macos")]
+const FIRST: [(&str, &str); 4] = [
+    ("selection", "CTRL + OPTION + D"),
+    ("replace", "CTRL + OPTION + R"),
+    ("input", "CTRL + OPTION + T"),
+    ("smart", "CTRL + OPTION + E"),
+];
 pub const COMMANDS: [&str; 4] = [FIRST[0].0, FIRST[1].0, FIRST[2].0, FIRST[3].0];
 /// The modifiers the settings offer. Windows keeps most keys with Win for itself.
+#[cfg(windows)]
 pub const MODIFIERS: [(&str, u32); 5] = [
     ("CTRL + ALT", 12),
     ("CTRL + SHIFT", 5),
     ("ALT + SHIFT", 9),
     ("CTRL + ALT + SHIFT", 13),
     ("WIN + ALT", 72),
+];
+/// The modifiers the settings offer, with the names on the keys of a Mac.
+#[cfg(target_os = "macos")]
+pub const MODIFIERS: [(&str, u32); 5] = [
+    ("CTRL + OPTION", 12),
+    ("CTRL + SHIFT", 5),
+    ("OPTION + SHIFT", 9),
+    ("CTRL + OPTION + SHIFT", 13),
+    ("CMD + OPTION", 72),
 ];
 
 fn request(command: &str) -> Request {
@@ -64,13 +85,19 @@ impl Keys {
         }
     }
 
-    /// Windows gives the keys back when sdich ends.
+    /// The system gives the keys back when sdich ends.
     pub fn start_sdich(&self) -> bool {
         false
     }
 
     /// Registers all keys. The error names the ones that another program holds.
     pub fn register(&self) -> Result<(), String> {
+        // Unlike Windows, macOS has no installer that asks. The app can also have moved since the
+        // login item was written.
+        #[cfg(target_os = "macos")]
+        if self.translator.config().autostart {
+            let _ = self.follow_session(true);
+        }
         let hotkeys = self.read().unwrap_or_default();
         let taken: Vec<&str> = hotkeys
             .0
@@ -129,11 +156,11 @@ impl Keys {
             .map_err(|error| format!("{error:#}"))
     }
 
-    /// Starts sdich with Windows, or no longer. The error is a text for the user.
+    /// Starts sdich when the user signs in, or no longer. The error is a text for the user.
     pub fn follow_session(&self, on: bool) -> Result<(), String> {
         std::env::current_exe()
             .map_err(anyhow::Error::from)
-            .and_then(|program: PathBuf| session::start_with_windows(&program, BACKGROUND, on))
+            .and_then(|program: PathBuf| session::start_at_login(&program, BACKGROUND, on))
             .map_err(|error| format!("{error:#}"))
     }
 }

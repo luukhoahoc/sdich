@@ -24,10 +24,15 @@ pub fn is_own() -> bool {
     version() == OWN.load(Ordering::Relaxed)
 }
 
-pub fn text() -> Option<String> {
+fn read_text() -> Option<String> {
     let text =
         NSPasteboard::generalPasteboard().stringForType(unsafe { NSPasteboardTypeString })?;
     Some(text.to_string()).filter(|text| !text.trim().is_empty())
+}
+
+/// The text on the clipboard. `None` when it holds something else.
+pub fn text() -> Result<Option<String>> {
+    Ok(read_text())
 }
 
 fn write(items: Vec<Retained<NSPasteboardItem>>) -> Result<()> {
@@ -66,7 +71,7 @@ pub fn set_passing_text(text: &str) -> Result<()> {
 /// Every item with all its types.
 pub struct Saved(Vec<Vec<(String, Vec<u8>)>>);
 
-pub fn save() -> Saved {
+pub fn save() -> Result<Saved> {
     let items = NSPasteboard::generalPasteboard().pasteboardItems();
     let items = items.iter().flatten().map(|item| {
         let types = item.types();
@@ -75,7 +80,7 @@ pub fn save() -> Saved {
             .filter_map(|name| Some((name.to_string(), item.dataForType(&name)?.to_vec())))
             .collect()
     });
-    Saved(items.collect())
+    Ok(Saved(items.collect()))
 }
 
 pub fn restore(saved: &Saved) -> Result<()> {
@@ -95,7 +100,7 @@ pub fn restore(saved: &Saved) -> Result<()> {
 /// something else came in while it was read. macOS cannot lock the clipboard for longer.
 pub fn exchange(saved: &Saved) -> Result<Option<String>> {
     let before = version();
-    let text = text();
+    let text = read_text();
     if text.is_none() || version() != before {
         return Ok(None);
     }

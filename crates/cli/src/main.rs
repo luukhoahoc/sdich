@@ -256,6 +256,22 @@ fn keep_streams() {
     }
 }
 
+/// macOS gives the permission of a program that is started here to the terminal. Opened as an app,
+/// sdich keeps its own.
+fn daemon_command(program: std::path::PathBuf) -> Command {
+    #[cfg(target_os = "macos")]
+    if let Some(app) = program.ancestors().find(|folder| {
+        folder
+            .extension()
+            .is_some_and(|extension| extension == "app")
+    }) {
+        let mut command = Command::new("open");
+        command.arg("-g").arg(app).arg("--args");
+        return command;
+    }
+    Command::new(program)
+}
+
 fn start_daemon() -> Result<()> {
     if send(&Request::Status).is_ok() {
         return Ok(());
@@ -264,9 +280,9 @@ fn start_daemon() -> Result<()> {
     let program = if beside.exists() {
         beside
     } else {
-        "sdich-daemon".into()
+        std::path::PathBuf::from("sdich-daemon")
     };
-    let mut command = Command::new(program);
+    let mut command = daemon_command(program);
     command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -278,11 +294,10 @@ fn start_daemon() -> Result<()> {
         command.process_group(0);
     }
     // Without it the daemon opens its window, as it does for a person who starts it.
+    #[cfg(any(windows, target_os = "macos"))]
+    command.arg("--background");
     #[cfg(windows)]
-    {
-        command.arg("--background");
-        keep_streams();
-    }
+    keep_streams();
     command.spawn().context("cannot start sdich-daemon")?;
     let deadline = Instant::now() + Duration::from_secs(8);
     while Instant::now() < deadline {

@@ -98,6 +98,18 @@ fn choose(keyring_works: bool) -> Box<dyn KeyStore> {
 mod tests {
     use super::*;
 
+    /// Writes to the real keychain, so only the build server runs it.
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "writes to the keychain"]
+    fn the_keychain_keeps_a_key() {
+        OsKeyring.set("groq", "test-of-sdich", "gsk_fake").unwrap();
+        // A store that is opened again reads it, as after a restart.
+        assert_eq!(open().get("groq", "test-of-sdich").unwrap(), "gsk_fake");
+        OsKeyring.delete("groq", "test-of-sdich").unwrap();
+        assert!(open().get("groq", "test-of-sdich").is_err());
+    }
+
     #[test]
     fn keyring_absent_keeps_keys_for_the_session_only() {
         let store = choose(false);
