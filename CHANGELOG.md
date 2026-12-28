@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **KDE Plasma 6 on Wayland, to try out:** reading, replacing, the icons, text in a part of the screen, the typing window, the tray icon and the settings work as on Hyprland. Super+Shift+D reads a selection there, because KDE shows the desktop with Super+D. KDE keeps the hotkeys, and sdich never takes one from another program.
+
 ## 0.2.0-beta.1
 
 The first version for Windows 11, to try out. It looks and works as on Hyprland.

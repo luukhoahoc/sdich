@@ -615,7 +615,11 @@ fn follow_requests(cx: &mut Context<Daemon>) -> async_channel::Sender<Request> {
                     });
                 });
             }
-            handle(&daemon, request, cx).await;
+            let answer = handle(&daemon, request, cx).await;
+            // Nobody else sees why a key or the tray did nothing.
+            if let (false, Some(reason)) = (answer.ok, answer.data.as_str()) {
+                daemon.read_with(cx, |daemon, _| daemon.notify(reason));
+            }
         }
     })
     .detach();
@@ -690,11 +694,15 @@ impl Daemon {
         // KWin closes the popup itself on a click outside.
         let daemon = cx.weak_entity();
         cx.on_window_closed(move |cx, closed| {
-            let _ = daemon.update(cx, |daemon, cx| {
-                let open = daemon.popup.as_ref();
-                if open.is_some_and(|popup| popup.window.window_id() == closed) {
-                    daemon.close_popup(cx);
-                }
+            let daemon = daemon.clone();
+            // Later, because the daemon can be the one that closes a window right now.
+            cx.defer(move |cx| {
+                let _ = daemon.update(cx, |daemon, cx| {
+                    let open = daemon.popup.as_ref();
+                    if open.is_some_and(|popup| popup.window.window_id() == closed) {
+                        daemon.close_popup(cx);
+                    }
+                });
             });
         })
         .detach();

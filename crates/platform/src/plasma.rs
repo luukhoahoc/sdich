@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
@@ -22,6 +22,8 @@ pub use shortcuts::{Action, Owner};
 
 const KWIN: &str = "org.kde.KWin";
 const PATIENCE: Duration = Duration::from_secs(2);
+/// Between the end of a script and its answer.
+const ANSWER_LAG: Duration = Duration::from_millis(100);
 /// The object that KWin's scripts send their answer to.
 const ANSWERS: &str = "/org/sdich/Desktop";
 /// The name of the effect, and of its directory.
@@ -115,7 +117,10 @@ impl Plasma {
     /// Runs a script in KWin, the only place that knows the pointer and the windows.
     fn ask(&self) -> Result<Value> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
+        /// One at a time, because KWin can give two scripts the same number.
+        static TURN: Mutex<()> = Mutex::new(());
         const SCRIPTING: &str = "org.kde.kwin.Scripting";
+        let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
         let number = NEXT.fetch_add(1, Ordering::Relaxed);
         let name = format!("sdich-ask-{}-{number}", std::process::id());
         let address = self.bus.unique_name().context("the bus gave no name")?;
@@ -127,26 +132,34 @@ impl Plasma {
         let (sender, answer) = mpsc::channel();
         self.waiting.lock().unwrap().insert(number, sender);
 
+        let scripting = (KWIN, "/Scripting");
         let path = file.to_string_lossy();
         let answer = self
             .call::<_, i32>(
-                (KWIN, "/Scripting"),
+                scripting,
                 SCRIPTING,
                 "loadScript",
                 &(path.as_ref(), name.as_str()),
             )
             .and_then(|id| {
                 let script = format!("/Scripting/Script{id}");
-                self.call::<_, ()>((KWIN, &script), "org.kde.kwin.Script", "run", &())
-            })
-            .and_then(|()| {
+                let ran = self.call::<_, ()>((KWIN, &script), "org.kde.kwin.Script", "run", &());
+                // KWin sends the answer before it says that the script ran.
+                if ran.is_ok()
+                    && let Ok(answer) = answer.recv_timeout(ANSWER_LAG)
+                {
+                    return Ok(answer);
+                }
+                // The number belongs to another script, which happens after one was unloaded. This
+                // runs every script that waits, but takes longer.
+                self.call::<_, ()>(scripting, SCRIPTING, "start", &())?;
                 answer
                     .recv_timeout(PATIENCE)
                     .context("KWin did not answer in time")
             });
         self.waiting.lock().unwrap().remove(&number);
         let _ = std::fs::remove_file(&file);
-        let _ = self.call::<_, bool>((KWIN, "/Scripting"), SCRIPTING, "unloadScript", &(name,));
+        let _ = self.call::<_, bool>(scripting, SCRIPTING, "unloadScript", &(name,));
         answer
     }
 
@@ -201,6 +214,8 @@ fn follow_clicks(bus: &Connection, wanted: &mpsc::Receiver<bool>) {
     };
     // One that a crashed sdich left would close a pinned popup.
     let _ = effects("unloadEffect", false);
+    // Early, because KWin does not look for new effects in its first 20 seconds.
+    let _ = write_effect();
     let mut watches = 0_u32;
     for starts in wanted {
         if starts {

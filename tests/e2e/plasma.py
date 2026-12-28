@@ -2,7 +2,7 @@
 """Uses sdich in a KWin of its own, with real keys and clicks: tests/e2e/plasma.py [TEST...]
 
 KWin draws into memory and has its own bus, settings and clipboard, so the desktop stays free. Needs
-Plasma 6, yad, konsole, spectacle, wl-clipboard and tesseract. Build first: cargo build --release.
+Plasma 6, yad, konsole, spectacle, wl-clipboard, tesseract and ImageMagick. Build first: cargo build --release.
 SHOT=DIR keeps pictures.
 """
 
@@ -140,7 +140,10 @@ def windows():
     at = ["org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting"]
     number = bus(*at, "loadScript", "ss", str(script), script.stem).split()[-1]
     bus("org.kde.KWin", f"/Scripting/Script{number}", "org.kde.kwin.Script", "run")
-    found = until(3, lambda: re.search(re.escape(mark) + r"(.*)", (work / "kwin.log").read_text(errors="replace")))
+    look = lambda: re.search(re.escape(mark) + r"(.*)", (work / "kwin.log").read_text(errors="replace"))
+    if not until(0.2, look):
+        bus(*at, "start")  # Another script has the same number.
+    found = until(3, look)
     bus(*at, "unloadScript", "s", script.stem)
     check("KWin tells its windows", found)
     return json.loads(found[1])
@@ -248,6 +251,33 @@ def reading():
     keys.keys(SUPER, SHIFT, D)
     check("the same key closes it", until(2, lambda: popup() is None))
     ok("AC-1 the same key closes it")
+    # Around the moment when the icon opens, 0.25 seconds after the selection.
+    pid = status()["pid"]
+    for step in range(24):
+        copy("something else", "-p")
+        time.sleep(0.1)
+        keys.keys(CTRL, A)
+        time.sleep(0.18 + step * 0.01)
+        keys.keys(SUPER, SHIFT, D)
+        check("it opens every time", until(3, lambda: popup("phase") == "done"), f"round {step}, {status()}")
+        sdich("close")
+    check("sdich runs on", status()["pid"] == pid)
+    ok("AC-1 the key works at every moment of the icons")
+
+    # KWin counts its scripts for the number of a new one, so this gives every new one a used number.
+    at = ["org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting"]
+    (work / "idle.js").write_text("// Stays loaded.")
+    for name in ["idle-1", "idle-2"]:
+        number = bus(*at, "loadScript", "ss", str(work / "idle.js"), name).split()[-1]
+        bus("org.kde.KWin", f"/Scripting/Script{number}", "org.kde.kwin.Script", "run")
+    bus(*at, "unloadScript", "s", "idle-1")
+    for _ in range(5):
+        keys.keys(SUPER, SHIFT, D)
+        check("it opens", until(1.5, lambda: popup("phase") == "done"), status())
+        sdich("close")
+        time.sleep(0.2)
+    bus(*at, "unloadScript", "s", "idle-2")
+    ok("AC-1 the key works beside other scripts of KWin")
     close(one)
 
 
@@ -273,8 +303,18 @@ def replacing():
     check("an answer comes", until(6, lambda: popup("phase") == "done"), popup())
     time.sleep(0.5)
     check("it says why", popup("note") == "Not pasted: you moved to another window.", popup())
+    close()
+    keys_before = select_all()
+    keys.keys(SUPER, ALT, D)
+    time.sleep(0.4)
+    copy("something else", "-p")
+    check("an answer comes", until(6, lambda: popup("phase") == "done"), popup())
+    time.sleep(0.5)
+    check("it says why", "selection changed" in (popup("note") or ""), popup())
     (work / "delay").write_text("0")
     close()
+    check("the text is as before", select_all() == keys_before, primary())
+    ok("AC-2 nothing is pasted after the selection changed")
     check("the other window is as before", select_all() == "another window", primary())
     ok("AC-2 nothing is pasted after a move to another window")
     close(two, other)
@@ -504,6 +544,80 @@ def region():
     close(picture)
 
 
+def panel():
+    """The icon in the panel of Plasma. A person looks at the pictures."""
+    start("/usr/lib/kactivitymanagerd")
+    start("/usr/bin/kded6")
+    time.sleep(1)
+    start("plasmashell", "--no-respawn", log="shell.log")
+    names = lambda: out("busctl", "--user", "get-property", "org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher",
+                        "org.kde.StatusNotifierWatcher", "RegisteredStatusNotifierItems")
+    check("Plasma has an icon", until(20, lambda: "StatusNotifierItem" in names()), names())
+    check("the panel opens", until(30, lambda: any(w["cls"] == "plasmashell" for w in windows())), windows())
+    time.sleep(6)
+    shot("panel")
+    # The place of the icon in a new profile on this screen; the picture shows whether it still holds.
+    keys.click(1012, 769)
+    check("a click opens the window", until(8, lambda: active() == "sdich"), active())
+    time.sleep(1)
+    shot("panel-window")
+    page = window("sdich")
+    keys.click(page["x"] + page["w"] - 14, page["y"] + 14)
+    check("the window closes", until(3, lambda: window("sdich") is None))
+    keys.click(1012, 769, 0x111)
+    time.sleep(1)
+    shot("panel-menu")
+    keys.keys(ESCAPE)
+    ok("AC-7 the icon is in the panel of Plasma, and a click opens the window")
+
+
+def colours():
+    """Light and dark as Plasma has them, also after a change while sdich runs."""
+    start("/usr/lib/xdg-desktop-portal-kde")
+    time.sleep(1)
+    start("/usr/lib/xdg-desktop-portal")
+    time.sleep(1)
+    config = work / "sdich/config.toml"
+    before = config.read_text()
+    config.write_text(before.replace('appearance = "dark"\n', ""))
+    try:
+        one = editor("one", "An idle window draws nothing.")
+        first = True
+        for scheme, name in [("BreezeLight", "light"), ("BreezeDark", "dark"), ("BreezeLight", "light")]:
+            out("plasma-apply-colorscheme", scheme)
+            time.sleep(1)
+            if first:
+                restart()
+                time.sleep(1)
+                first = False
+            select_all()
+            keys.move(900, 500)
+            keys.keys(SUPER, SHIFT, D)
+            done()
+            area = surface()
+            shot(f"colours-{name}")
+            level = brightness(area)
+            check(f"the popup is {name}", level > 200 if name == "light" else level < 60, level)
+            sdich("close")
+            time.sleep(0.4)
+        ok("AC-9 sdich follows light and dark of Plasma, also while it runs")
+        close(one)
+    finally:
+        config.write_text(before)
+        restart()
+
+
+def brightness(area):
+    """Of the popup near its top edge, where it has no text."""
+    file = work / "look.png"
+    file.unlink(missing_ok=True)
+    out("spectacle", "-b", "-n", "-f", "-o", str(file))
+    check("a picture is there", until(5, file.exists))
+    time.sleep(0.3)
+    spot = f"4x2+{int(area['x'] + area['w'] / 2)}+{int(area['y'] + 5)}"
+    return float(out("magick", str(file), "-crop", spot, "-colorspace", "Gray", "-format", "%[fx:mean*255]", "info:"))
+
+
 def session():
     file = work / "config/autostart/sdich.desktop"
     check("it is there", file.exists())
@@ -521,13 +635,17 @@ def session():
             break
         keys.keys(ESCAPE)
     check("the switch removes it", not file.exists() and not setting())
+    click(page, -44, page["h"] - 520 + y)
+    check("and brings it back", until(2, lambda: file.exists() and setting()))
+    click(page, -44, page["h"] - 520 + y)
+    check("and removes it again", until(2, lambda: not file.exists() and not setting()))
     restart()
     time.sleep(0.5)
     check("a restart does not bring it back", not file.exists())
-    ok("AC-8 the switch removes the file, and it stays away")
+    ok("AC-8 the switch adds and removes the file, and a removed one stays away")
 
 
-everything = [reading, replacing, clicking_outside, icons, region, session, hotkeys]
+everything = [reading, replacing, clicking_outside, icons, region, session, hotkeys, colours, panel]
 picked = [test for test in everything if not sys.argv[1:] or test.__name__ in sys.argv[1:]]
 port = 20000 + os.getpid() % 20000
 (work / "delay").write_text("0")
@@ -540,6 +658,9 @@ base_url = "http://127.0.0.1:{port}"
 model = "mock"
 """
 )
+for file, folder in [("sdich.svg", "icons/hicolor/scalable/apps"), ("sdich.desktop", "applications")]:
+    (work / "data" / folder).mkdir(parents=True)
+    shutil.copy(root / "assets" / file, work / "data" / folder)
 failed = []
 try:
     # A copy has no capability. With it KWin hides the bus from its own programs.
@@ -573,7 +694,8 @@ try:
 finally:
     sdich("quit")
     if os.environ.get("SHOT"):
-        shutil.copy(work / "kwin.log", os.environ["SHOT"])
+        for log in work.glob("*.log"):
+            shutil.copy(log, os.environ["SHOT"])
     for child in reversed(children):
         child.kill()
 print(f"failed: {', '.join(failed)}" if failed else "all passed", flush=True)
