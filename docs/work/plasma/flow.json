@@ -1,0 +1,12 @@
+{
+  "slug": "plasma",
+  "level": "standard",
+  "run_id": "a916568e",
+  "approvals": {
+    "direction": {
+      "quote": "Tiếp tục",
+      "at": "2026-12-28T07:03:02+07:00",
+      "sha256": "4e15b9b2cd5606e8b23fbf9d047e2b18cd7aa1dcd18bdcc62904ec09dd01edee"
+    }
+  }
+}
