@@ -55,6 +55,49 @@ fn keyless_translates_on_a_first_run() {
 }
 
 #[test]
+fn a_picked_provider_is_the_only_one_asked_and_leaves_the_default_alone() {
+    let google = serve(|_| reply(200, r#"[[["Xin chào","Hello",null]],null,"en"]"#));
+    let other = serve(|request| {
+        if request.body.contains("Nobody") {
+            reply(503, "{}")
+        } else {
+            chat("Chào bạn")
+        }
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let urls = [
+        ("google", google.url.as_str()),
+        ("custom", other.url.as_str()),
+    ];
+    let translator = open(dir.path(), &["google", "custom"], &urls, Some("mock"));
+    let ids: Vec<&str> = translator.choices().iter().map(|(id, _)| *id).collect();
+    assert_eq!(ids, ["google", "custom"]);
+
+    assert_eq!(
+        translator.translate("Hello", None).unwrap().text,
+        "Xin chào"
+    );
+    let picked = translator
+        .translate_by(Some("custom"), "Hello", None)
+        .unwrap();
+    assert_eq!(
+        (picked.text.as_str(), picked.provider.as_str()),
+        ("Chào bạn", "custom")
+    );
+    assert_eq!(
+        translator.translate("Hello", None).unwrap().text,
+        "Xin chào"
+    );
+    assert_eq!(google.seen.lock().unwrap().len(), 1);
+
+    let failed = translator
+        .translate_by(Some("custom"), "Nobody answers", None)
+        .unwrap_err();
+    assert_eq!(failed.attempts.len(), 1);
+    assert_eq!(google.seen.lock().unwrap().len(), 1);
+}
+
+#[test]
 fn pool_moves_to_the_next_key_and_rests_the_limited_one() {
     let mock = serve(|request| {
         if request.authorization.ends_with("first-key-aaaa") {

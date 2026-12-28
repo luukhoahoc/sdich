@@ -489,6 +489,7 @@ async fn open_popup(
             daemon.refresh_theme(cx);
             daemon.generation += 1;
             let terminals = daemon.translator.config().terminals;
+            let choices = daemon.translator.choices();
             let editable = scene
                 .origin
                 .as_ref()
@@ -500,7 +501,7 @@ async fn open_popup(
             {
                 popup.origin.clone_from(&scene.origin);
                 popup.view.update(cx, |view, cx| {
-                    view.take_text(text, editable);
+                    view.take_text(text, editable, choices);
                     cx.notify();
                 });
                 return None;
@@ -520,7 +521,7 @@ async fn open_popup(
             let shown = surface.clone();
             let view = cx.new(|_| {
                 let mut popup = Popup::new(weak, shown);
-                popup.take_text(text, editable);
+                popup.take_text(text, editable, choices);
                 popup
             });
             let content = view.clone();
@@ -1029,10 +1030,14 @@ impl Daemon {
         let generation = self.generation;
         let translator = self.translator.clone();
         let target = to.clone().unwrap_or_else(|| translator.direction(&text));
+        let only = self.popup.as_ref();
+        let only = only.and_then(|popup| popup.view.read(cx).only);
         self.update_popup(|popup| popup.start(target, to.clone()), cx);
         cx.spawn(async move |daemon, cx| {
             let result = cx
-                .background_spawn(async move { translator.translate(&text, to.as_deref()) })
+                .background_spawn(
+                    async move { translator.translate_by(only, &text, to.as_deref()) },
+                )
                 .await;
             let done = match result {
                 Ok(translation) => Finished {
@@ -1104,6 +1109,15 @@ impl Daemon {
             let _ = translator.update(|config| config.remember_language(code));
         })
         .detach();
+    }
+
+    /// Translates the text of the popup again with one provider. Their order in the settings stays.
+    pub fn pick_provider(&mut self, id: &'static str, cx: &mut Context<Self>) {
+        let Some(popup) = &self.popup else { return };
+        let view = popup.view.read(cx);
+        let (text, to) = (view.source.clone(), view.picked.clone());
+        popup.view.update(cx, |popup, _| popup.only = Some(id));
+        self.read(text, to, cx);
     }
 
     /// Asks every provider again, also those that did not answer a moment ago.

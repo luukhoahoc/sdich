@@ -67,3 +67,28 @@ click_popup 50 -28
 until_true 3 phase_is done || fail "the retry gave: $(sdich status --json)"
 popup_is source "Nobody answers this." || fail "the retry changed the text"
 pass "AC-11 a retry asks the resting provider again"
+
+sdich close
+until_true 1 popup_gone
+sed -i 's/^chain = .*/chain = ["custom", "ollama"]/' "$SDICH_CONFIG_DIR/config.toml"
+printf '[providers.ollama]\nbase_url = "http://127.0.0.1:%s"\nmodel = "second"\n' "$port" >>"$SDICH_CONFIG_DIR/config.toml"
+reload
+choose "Pick who translates this."
+sdich selection
+until_true 3 phase_is done || fail "no translation: $(sdich status --json)"
+popup_is provider custom || fail "provider: $(popup_field provider)"
+click_popup 205 24
+until_true 1 popup_is providers true || fail "the list of providers did not open"
+shot providers
+click_popup 60 108
+until_true 3 popup_is provider ollama || fail "provider: $(popup_field provider)"
+[ "$(requests | tail -1 | jq -r .model)" = second ] || fail "the last request: $(requests | tail -1)"
+shot picked
+sdich close
+until_true 1 popup_gone
+choose "And the one after it."
+sdich selection
+until_true 3 phase_is done
+popup_is provider custom || fail "the picked provider stayed for the next text"
+grep -q '^chain = \["custom", "ollama"\]' "$SDICH_CONFIG_DIR/config.toml" || fail "the order changed"
+pass "a provider picked in the popup counts for that text only"

@@ -66,6 +66,12 @@ pub struct Popup {
     target: String,
     /// A language picked here. It counts for this text only.
     pub picked: Option<String>,
+    /// A provider picked here, also for this text only.
+    pub only: Option<&'static str>,
+    /// The providers to pick from, as id and name.
+    choices: Vec<(&'static str, &'static str)>,
+    /// The list of providers is open.
+    picking: bool,
     /// The languages picked last, while the list is open.
     languages: Option<Vec<String>>,
     pub from_image: bool,
@@ -98,6 +104,9 @@ impl Popup {
             note: None,
             target: String::new(),
             picked: None,
+            only: None,
+            choices: Vec::new(),
+            picking: false,
             languages: None,
             from_image: false,
             editable: false,
@@ -109,7 +118,14 @@ impl Popup {
     }
 
     /// Makes the popup ready for a new text. An empty one is still being read from a picture.
-    pub fn take_text(&mut self, source: String, editable: bool) {
+    pub fn take_text(
+        &mut self,
+        source: String,
+        editable: bool,
+        choices: Vec<(&'static str, &'static str)>,
+    ) {
+        self.choices = choices;
+        self.only = None;
         self.source = source;
         self.editable = editable;
         self.from_image = false;
@@ -135,6 +151,7 @@ impl Popup {
         self.note = done.note;
         self.edited = done.edited;
         self.languages = None;
+        self.picking = false;
         self.copied = false;
     }
 
@@ -152,6 +169,7 @@ impl Popup {
             "note": self.note.as_ref().map(note_text),
             "replaced": self.note == Some(Note::Replaced),
             "edited": self.edited, "pinned": self.pinned, "languages": self.languages.is_some(),
+            "providers": self.picking,
         })
     }
 
@@ -183,17 +201,50 @@ impl Popup {
         } else {
             tr("No translation", "Không có bản dịch").into()
         };
+        let asked = self.only.and_then(|only| {
+            let found = self.choices.iter().find(|(id, _)| *id == only);
+            found.map(|(_, name)| name.to_string())
+        });
         let mut provider = match self.done() {
             Some(done) => match &done.key {
                 Some(tail) => format!("{} · …{tail}", done.provider_name),
                 None => done.provider_name.clone(),
             },
-            None => String::new(),
+            None => asked.unwrap_or_default(),
         };
         if self.edited {
             provider += tr(" · smart editing", " · chỉnh sửa thông minh");
         }
         let dim = cx.theme().muted_foreground;
+        // With one provider there is nothing to pick.
+        let can_pick = self.choices.len() > 1
+            && !self.source.is_empty()
+            && !matches!(self.phase, Phase::Loading);
+        let provider = if can_pick {
+            if provider.is_empty() {
+                provider = tr("Provider", "Provider").into();
+            }
+            Button::new("provider")
+                .label(provider)
+                .dropdown_caret(true)
+                .ghost()
+                .xsmall()
+                .max_w_full()
+                .selected(self.picking)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.picking = !this.picking;
+                    this.languages = None;
+                    cx.notify();
+                }))
+                .into_any_element()
+        } else {
+            div()
+                .truncate()
+                .text_xs()
+                .text_color(dim)
+                .child(provider)
+                .into_any_element()
+        };
         div()
             .flex()
             .flex_none()
@@ -208,6 +259,7 @@ impl Popup {
                         .xsmall()
                         .selected(self.languages.is_some())
                         .on_click(cx.listener(|this, _, _, cx| {
+                            this.picking = false;
                             this.languages = match this.languages {
                                 Some(_) => None,
                                 None => this
@@ -219,15 +271,7 @@ impl Popup {
                         })),
                 )
             })
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_xs()
-                    .text_color(dim)
-                    .child(provider),
-            )
+            .child(div().flex().flex_1().min_w_0().child(provider))
             .child(
                 Button::new("pin")
                     .icon(Icon::default().path("icons/pin.svg"))
@@ -303,6 +347,35 @@ impl Popup {
         });
         div()
             .id("languages")
+            .min_h_0()
+            .max_h(px(LANGUAGES_HEIGHT))
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .children(rows.collect::<Vec<_>>())
+    }
+
+    fn provider_list(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let answered = self.done().map(|done| done.provider.as_str());
+        let rows = self.choices.iter().map(|&(id, name)| {
+            div()
+                .id(id)
+                .px_2()
+                .py_1()
+                .rounded(px(6.0))
+                .text_sm()
+                .cursor_pointer()
+                .when(answered == Some(id), |item| {
+                    item.text_color(cx.theme().primary)
+                })
+                .hover(|item| item.bg(cx.theme().accent))
+                .child(name)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.ask(move |daemon, cx| daemon.pick_provider(id, cx), cx);
+                }))
+        });
+        div()
+            .id("providers")
             .min_h_0()
             .max_h(px(LANGUAGES_HEIGHT))
             .overflow_y_scroll()
@@ -453,6 +526,7 @@ impl Render for Popup {
             });
         let card = match &self.languages {
             Some(recent) => card.child(self.language_list(recent, cx)),
+            None if self.picking => card.child(self.provider_list(cx)),
             None => card
                 .child(self.body(cx))
                 .children(self.remark(cx))

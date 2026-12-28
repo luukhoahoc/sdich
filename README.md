@@ -48,8 +48,9 @@ first opens the popup, the second replaces the text. They leave after 4 seconds,
 before the click. In a terminal only the first one shows.
 
 Vietnamese goes to English and everything else goes to Vietnamese. Choose any of 61 languages instead,
-and another one for replacing. A language picked in the popup counts for that text only. A pinned popup
-stays open and takes the next translation.
+and another one for replacing. A language picked in the popup counts for that text only, and so does
+a provider: click its name at the top to ask another one. A pinned popup stays open and takes the
+next translation.
 
 ## Smart editing
 

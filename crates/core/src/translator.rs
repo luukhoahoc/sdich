@@ -150,6 +150,8 @@ pub struct KeyView {
 struct Job<'a> {
     /// The name of the event in the log.
     event: &'static str,
+    /// The only provider to ask, when the user picked one.
+    only: Option<&'a str>,
     text: &'a str,
     target: &'a str,
     instruction: String,
@@ -160,8 +162,8 @@ struct State {
     pools: BTreeMap<&'static str, Pool>,
     /// Models picked for providers without a configured one.
     models: HashMap<String, String>,
-    /// By text, language and whether smart editing was asked for.
-    cache: HashMap<(String, String, bool), Translation>,
+    /// By text, language, whether smart editing was asked for, and the picked provider.
+    cache: HashMap<(String, String, bool, Option<String>), Translation>,
 }
 
 pub struct Translator {
@@ -371,12 +373,33 @@ impl Translator {
 
     /// Translates with the automatic direction, or into `to` when it is given.
     pub fn translate(&self, text: &str, to: Option<&str>) -> Result<Translation, Exhausted> {
-        self.run(text, to, false)
+        self.run(text, to, false, None)
+    }
+
+    /// Like `translate`, but asks only the provider `only`, for a user who picked it for this text.
+    pub fn translate_by(
+        &self,
+        only: Option<&str>,
+        text: &str,
+        to: Option<&str>,
+    ) -> Result<Translation, Exhausted> {
+        self.run(text, to, false, only)
+    }
+
+    /// The providers that are turned on, in their order: id and name.
+    pub fn choices(&self) -> Vec<(&'static str, &'static str)> {
+        let state = self.state.lock().unwrap();
+        let chain = state
+            .config
+            .chain
+            .iter()
+            .filter_map(|id| provider::preset(id));
+        chain.map(|preset| (preset.id, preset.name)).collect()
     }
 
     /// Smart editing: an AI provider translates and improves the text as the settings say.
     pub fn edit(&self, text: &str, to: Option<&str>) -> Result<Translation, Exhausted> {
-        self.run(text, to, true)
+        self.run(text, to, true, None)
     }
 
     /// The text to put in the place of `text`, edited when smart editing is on.
@@ -417,10 +440,21 @@ impl Translator {
         })
     }
 
-    fn run(&self, text: &str, to: Option<&str>, edit: bool) -> Result<Translation, Exhausted> {
+    fn run(
+        &self,
+        text: &str,
+        to: Option<&str>,
+        edit: bool,
+        only: Option<&str>,
+    ) -> Result<Translation, Exhausted> {
         let text = text.trim();
         let target = to.map_or_else(|| self.direction(text), String::from);
-        let cache_key = (text.to_string(), target.clone(), edit);
+        let cache_key = (
+            text.to_string(),
+            target.clone(),
+            edit,
+            only.map(String::from),
+        );
         let (config, cached) = {
             let state = self.state.lock().unwrap();
             (state.config.clone(), state.cache.get(&cache_key).cloned())
@@ -430,6 +464,7 @@ impl Translator {
         }
         let job = Job {
             event: if edit { "edit" } else { "translate" },
+            only,
             text,
             target: &target,
             instruction: if edit {
@@ -473,7 +508,11 @@ impl Translator {
     ) -> Option<(&'static Preset, String, Key)> {
         let mut resting = Vec::new();
         let chain = config.chain.iter().filter_map(|id| provider::preset(id));
-        for preset in chain.filter(|preset| !only_ai || preset.kind == Kind::OpenAi) {
+        let picked = |preset: &&Preset| job.only.is_none_or(|only| preset.id == only);
+        for preset in chain
+            .filter(picked)
+            .filter(|preset| !only_ai || preset.kind == Kind::OpenAi)
+        {
             let down = self.state.lock().unwrap().pools[preset.id].down(Instant::now());
             if let Some(seconds) = down {
                 resting.push(preset);

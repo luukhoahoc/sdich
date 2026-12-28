@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Pick the provider in the popup:** click the name of the provider at the top, choose another one, and sdich translates that text again with it. The choice counts for that text only, and the order in your settings stays.
+
 ## 0.2.0-beta.2
 
 - **KDE Plasma 6.3 or newer on Wayland, to try out:** reading, replacing, the icons, text in a part of the screen, the typing window, the tray icon and the settings work as on Hyprland. Super+Shift+D reads a selection there, because KDE shows the desktop with Super+D. KDE keeps the hotkeys, and sdich never takes one from another program.

@@ -281,6 +281,42 @@ def reading():
     close(one)
 
 
+def picking():
+    config = work / "sdich/config.toml"
+    before = config.read_text()
+    two = before.replace('chain = ["custom"]', 'chain = ["custom", "ollama"]')
+    config.write_text(f'{two}[providers.ollama]\nbase_url = "http://127.0.0.1:{port}"\nmodel = "second"\n')
+    restart()
+    text = "Pick who translates this."
+    one = editor("one", text)
+    try:
+        keys.move(400, 300)
+        keys.keys(SUPER, SHIFT, D)
+        done()
+        check("the first provider answers", popup("provider") == "custom", popup())
+        click(surface(), 205, 24)
+        check("the list opens", until(2, lambda: popup("providers")), popup())
+        surface()
+        shot("providers")
+        click(surface(), 60, 108)
+        check("the picked one answers", until(5, lambda: popup("provider") == "ollama"), popup())
+        model = json.loads((work / "requests").read_text().splitlines()[-1])["model"]
+        check("with its own model", model == "second", model)
+        surface()
+        shot("picked")
+        close()
+        select_all(text)
+        keys.keys(SUPER, SHIFT, D)
+        done()
+        check("the next one asks the first provider again", popup("provider") == "custom", popup())
+        check("the order is as before", 'chain = ["custom", "ollama"]' in config.read_text(), config.read_text())
+        ok("a provider picked in the popup counts for that text only")
+    finally:
+        close(one)
+        config.write_text(before)
+        restart()
+
+
 def replacing():
     text = "xin chào mọi người"
     one = editor("one", text)
@@ -660,7 +696,7 @@ def session():
     ok("AC-8 the switch adds and removes the file, and a removed one stays away")
 
 
-everything = [reading, replacing, clicking_outside, icons, region, session, hotkeys, colours, panel]
+everything = [reading, picking, replacing, clicking_outside, icons, region, session, hotkeys, colours, panel]
 picked = [test for test in everything if not sys.argv[1:] or test.__name__ in sys.argv[1:]]
 port = 20000 + os.getpid() % 20000
 (work / "delay").write_text("0")
