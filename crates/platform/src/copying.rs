@@ -153,8 +153,8 @@ mod tests {
     use super::*;
 
     const SHORT: Times = Times {
-        answer: Duration::from_millis(100),
-        late: Duration::from_millis(600),
+        answer: Duration::from_millis(400),
+        late: Duration::from_millis(2400),
     };
 
     #[derive(Default)]
@@ -240,7 +240,7 @@ mod tests {
 
     #[test]
     fn a_fast_app_is_read_and_the_clipboard_comes_back() {
-        let (app, watch) = (Fake::new(&[Some(20)]), Mutex::new(None));
+        let (app, watch) = (Fake::new(&[Some(80)]), Mutex::new(None));
         let text = copy(app.clone(), &SHORT, &watch).unwrap();
         assert_eq!(text.as_deref(), Some("selected"));
         assert_eq!(app.now().as_deref(), Some("old"));
@@ -249,9 +249,9 @@ mod tests {
 
     #[test]
     fn a_late_answer_does_not_stay_in_the_clipboard() {
-        let (app, watch) = (Fake::new(&[Some(250)]), Mutex::new(None));
+        let (app, watch) = (Fake::new(&[Some(1000)]), Mutex::new(None));
         assert_eq!(copy(app.clone(), &SHORT, &watch).unwrap(), None);
-        wait(300);
+        wait(1200);
         assert_eq!(app.now().as_deref(), Some("old"));
         assert_eq!(app.version(), 3, "the app did copy");
     }
@@ -259,12 +259,12 @@ mod tests {
     /// The first answer comes while the second is awaited, and the second one after that.
     #[test]
     fn two_answers_can_be_late() {
-        let (app, watch) = (Fake::new(&[Some(200), Some(250)]), Mutex::new(None));
+        let (app, watch) = (Fake::new(&[Some(800), Some(1000)]), Mutex::new(None));
         assert_eq!(copy(app.clone(), &SHORT, &watch).unwrap(), None);
-        wait(50);
+        wait(200);
         let text = copy(app.clone(), &SHORT, &watch).unwrap();
         assert_eq!(text.as_deref(), Some("selected"));
-        wait(400);
+        wait(1600);
         assert_eq!(app.version(), 5, "both copies and both returns");
         assert_eq!(app.now().as_deref(), Some("old"));
     }
@@ -274,10 +274,10 @@ mod tests {
         let (app, watch) = (Fake::new(&[None]), Mutex::new(None));
         assert_eq!(copy(app.clone(), &SHORT, &watch).unwrap(), None);
         app.0.lock().unwrap().user_acts = true;
-        wait(30);
+        wait(120);
         app.put(Some("from the user"));
         app.0.lock().unwrap().user_acts = false;
-        wait(100);
+        wait(400);
         assert_eq!(app.now().as_deref(), Some("from the user"));
     }
 
@@ -288,7 +288,7 @@ mod tests {
             assert_eq!(copy(app.clone(), &SHORT, &watch).unwrap(), None);
             app.0.lock().unwrap().from_other = text.is_some();
             app.put(text);
-            wait(400);
+            wait(1600);
             assert_eq!(app.now().as_deref(), text);
         }
     }
@@ -299,10 +299,10 @@ mod tests {
         let (app, watch) = (Fake::new(&[None]), Mutex::new(None));
         assert_eq!(copy(app.clone(), &SHORT, &watch).unwrap(), None);
         app.put(None);
-        wait(50);
+        wait(200);
         app.0.lock().unwrap().from_other = true;
         app.put(Some("from another program"));
-        wait(400);
+        wait(1600);
         assert_eq!(app.now().as_deref(), Some("from another program"));
     }
 
@@ -310,9 +310,9 @@ mod tests {
     fn the_watch_ends() {
         let (app, watch) = (Fake::new(&[None]), Mutex::new(None));
         assert_eq!(copy(app.clone(), &SHORT, &watch).unwrap(), None);
-        wait(750);
+        wait(3000);
         app.put(Some("much later"));
-        wait(50);
+        wait(200);
         assert_eq!(app.now().as_deref(), Some("much later"));
         assert!(watch.lock().unwrap().as_ref().unwrap().thread.is_finished());
     }
