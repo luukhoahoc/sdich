@@ -678,7 +678,7 @@ user_pref("browser.shell.checkDefaultBrowser", false);
             value("AXPosition")?.value(AXValueType::CGPoint, NonNull::from(&mut origin).cast())
                 && value("AXSize")?.value(AXValueType::CGSize, NonNull::from(&mut size).cast())
         };
-        found.then(|| (origin.x + size.width / 2.0, origin.y + size.height / 2.0))
+        found.then_some((origin.x + size.width / 2.0, origin.y + size.height / 2.0))
     }
 
     fn click(x: f64, y: f64) {
