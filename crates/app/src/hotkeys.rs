@@ -1,13 +1,17 @@
-//! The keys that run sdich. Each system keeps them in its own way: Hyprland in `sdich.lua`, Windows
-//! in the settings.
+//! The keys that run sdich. Each system keeps them in its own way: Hyprland in `sdich.lua`, KDE in its
+//! own settings, Windows in the settings of sdich.
 
 #[cfg(target_os = "linux")]
 mod hyprland;
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+mod plasma;
 #[cfg(windows)]
 mod windows;
 
 #[cfg(target_os = "linux")]
-pub use self::hyprland::{COMMANDS, Keys, MODIFIERS};
+pub use self::linux::{COMMANDS, Keys, MODIFIERS};
 #[cfg(windows)]
 pub use self::windows::{COMMANDS, Keys, MODIFIERS};
 

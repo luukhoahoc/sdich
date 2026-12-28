@@ -2,11 +2,16 @@
 
 ## 0.2.0-beta.2
 
+- **KDE Plasma 6.3 or newer on Wayland, to try out:** reading, replacing, the icons, text in a part of the screen, the typing window, the tray icon and the settings work as on Hyprland. Super+Shift+D reads a selection there, because KDE shows the desktop with Super+D. KDE keeps the hotkeys, and sdich never takes one from another program.
 - **Fixed on Windows:** your clipboard could lose its content when an app was very slow to copy. Some apps do not tell which text is selected, so sdich copies it and then puts your old content back. When the copy came after more than 1.5 seconds, the selected text stayed in the clipboard. sdich now watches for a late copy for 10 more seconds.
 
-What you copy yourself always stays. So when you click, or press a key that can copy, in those seconds, sdich stops watching, and a late copy can still replace the old content.
+On Windows, what you copy yourself stays. So when you click, or press a key that can copy, in those seconds, sdich stops watching, and a late copy can still replace the old content.
 
 The limits of 0.2.0-beta.1 below still apply. Windows can warn about the installer, because it is not signed yet. Choose "More info", then "Run anyway".
+
+On KDE it is tested on Plasma 6.8 in an automatic session, with a GTK text field and Konsole. A real session, browsers, a second monitor and a scaled screen are not tested yet.
+
+On Hyprland, version 0.1.0 stays the one that the install command gets.
 
 ## 0.2.0-beta.1
 

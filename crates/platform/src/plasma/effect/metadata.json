@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "KWin/Effect",
+    "KPlugin": {
+        "Category": "Tools",
+        "Description": "Closes the popup of sdich on a click outside. sdich loads it while the popup is open.",
+        "EnabledByDefault": false,
+        "Id": "sdich",
+        "License": "MIT",
+        "Name": "sdich"
+    },
+    "X-KWin-Internal": true,
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}

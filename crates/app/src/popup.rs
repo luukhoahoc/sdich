@@ -241,6 +241,7 @@ impl Popup {
                     })
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.pinned = !this.pinned;
+                        this.ask(|daemon, cx| daemon.follow_pin(cx), cx);
                         cx.notify();
                     })),
             )

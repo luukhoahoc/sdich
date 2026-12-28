@@ -160,6 +160,10 @@ pub fn refusal(refusal: Refusal) -> &'static str {
             "Not pasted: the selection changed.",
             "Chưa dán: đoạn đang chọn đã đổi.",
         ),
+        Refusal::KeysHeld => tr(
+            "Not pasted: a key was still held down.",
+            "Chưa dán: vẫn còn phím đang được giữ.",
+        ),
     }
 }
 

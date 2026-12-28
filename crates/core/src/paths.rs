@@ -52,6 +52,12 @@ pub fn hypr_config_dir() -> PathBuf {
     env_path("SDICH_HYPR_DIR").unwrap_or_else(|| xdg_config().join("hypr"))
 }
 
+/// Programs that a desktop starts with its session.
+pub fn autostart_dir() -> Option<PathBuf> {
+    let dir = xdg_config().join("autostart");
+    dir.is_absolute().then_some(dir)
+}
+
 pub fn socket() -> PathBuf {
     env_path("SDICH_SOCKET").unwrap_or_else(|| {
         // Both are private to the user, unlike the shared temporary directory.

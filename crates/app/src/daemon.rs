@@ -12,8 +12,6 @@ use sdich_core::theme::Palette;
 use sdich_core::translator::{Blocked, Replacement, Translator};
 #[cfg(target_os = "linux")]
 use sdich_core::{ocr, paths, theme};
-#[cfg(target_os = "linux")]
-use sdich_platform::capture;
 use sdich_platform::placement::{Placement, Side, beside, place};
 use sdich_platform::replace::{self, Refusal};
 use sdich_platform::watch::{self, Watcher};
@@ -50,7 +48,7 @@ struct OpenPopup {
     /// The window the text was selected in.
     origin: Option<ActiveWindow>,
     /// Closes the popup on a click outside. `None` when the desktop cannot report clicks.
-    _clicks: Option<ClickWatch>,
+    clicks: Option<ClickWatch>,
 }
 
 struct OpenIcon {
@@ -540,7 +538,7 @@ async fn open_popup(
             window,
             view,
             origin: scene.origin,
-            _clicks: clicks,
+            clicks,
         });
         daemon.follow_theme(cx);
     });
@@ -607,7 +605,7 @@ fn follow_requests(cx: &mut Context<Daemon>) -> async_channel::Sender<Request> {
             };
             if request == Request::Quit {
                 daemon.read_with(cx, |daemon, _| {
-                    daemon.notify(if cfg!(target_os = "linux") {
+                    daemon.notify(if daemon.keys.start_sdich() {
                         tr(
                             "sdich stopped. A hotkey starts it again.",
                             "sdich đã tắt. Bấm phím tắt là chạy lại.",
@@ -617,7 +615,11 @@ fn follow_requests(cx: &mut Context<Daemon>) -> async_channel::Sender<Request> {
                     });
                 });
             }
-            handle(&daemon, request, cx).await;
+            let answer = handle(&daemon, request, cx).await;
+            // Nobody else sees why a key or the tray did nothing.
+            if let (false, Some(reason)) = (answer.ok, answer.data.as_str()) {
+                daemon.read_with(cx, |daemon, _| daemon.notify(reason));
+            }
         }
     })
     .detach();
@@ -631,21 +633,28 @@ fn is_hovered(window: AnyWindowHandle, cx: &mut App) -> bool {
         .unwrap_or(false)
 }
 
-fn palette(config: &Config, cx: &App) -> Palette {
+fn palette(config: &Config, desktop: &Desktop, cx: &App) -> Palette {
     match config.appearance {
-        Appearance::Omarchy => system_palette(cx),
+        Appearance::Omarchy => system_palette(desktop, cx),
         Appearance::Light => Palette::light(),
         Appearance::Dark => Palette::default(),
     }
 }
 
 #[cfg(target_os = "linux")]
-fn system_palette(_: &App) -> Palette {
-    theme::load(&paths::theme_dirs()).0
+fn system_palette(desktop: &Desktop, cx: &App) -> Palette {
+    match desktop {
+        Desktop::Hyprland(_) => theme::load(&paths::theme_dirs()).0,
+        Desktop::Plasma(_) => light_or_dark(cx),
+    }
 }
 
 #[cfg(windows)]
-fn system_palette(cx: &App) -> Palette {
+fn system_palette(_: &Desktop, cx: &App) -> Palette {
+    light_or_dark(cx)
+}
+
+fn light_or_dark(cx: &App) -> Palette {
     match cx.window_appearance() {
         WindowAppearance::Light | WindowAppearance::VibrantLight => Palette::light(),
         WindowAppearance::Dark | WindowAppearance::VibrantDark => Palette::default(),
@@ -661,7 +670,7 @@ fn close_window(window: AnyWindowHandle, cx: &mut App) {
 
 impl Daemon {
     pub fn new(translator: Arc<Translator>, desktop: Desktop, cx: &mut Context<Self>) -> Self {
-        let palette = palette(&translator.config(), cx);
+        let palette = palette(&translator.config(), &desktop, cx);
         style::apply(&palette, cx);
         let requests = follow_requests(cx);
         let keys = Keys::new(desktop.clone(), translator.clone(), requests.clone());
@@ -682,6 +691,21 @@ impl Daemon {
             tray: Tray::start(requests),
         };
         this.follow_config(cx);
+        // KWin closes the popup itself on a click outside.
+        let daemon = cx.weak_entity();
+        cx.on_window_closed(move |cx, closed| {
+            let daemon = daemon.clone();
+            // Later, because the daemon can be the one that closes a window right now.
+            cx.defer(move |cx| {
+                let _ = daemon.update(cx, |daemon, cx| {
+                    let open = daemon.popup.as_ref();
+                    if open.is_some_and(|popup| popup.window.window_id() == closed) {
+                        daemon.close_popup(cx);
+                    }
+                });
+            });
+        })
+        .detach();
         cx.spawn(async move |daemon, cx| {
             if let Err(taken) = cx.background_spawn(async move { keys.register() }).await {
                 let _ = daemon.read_with(cx, |daemon, _| daemon.notify(&taken));
@@ -935,6 +959,19 @@ impl Daemon {
         Some(watch)
     }
 
+    /// A pinned popup stays open whatever is clicked, so nobody has to watch the clicks.
+    pub fn follow_pin(&mut self, cx: &mut Context<Self>) {
+        let Some(popup) = &self.popup else { return };
+        let clicks = if popup.view.read(cx).pinned {
+            None
+        } else {
+            self.close_on_click_outside(popup.window, cx)
+        };
+        if let Some(popup) = &mut self.popup {
+            popup.clicks = clicks;
+        }
+    }
+
     pub fn close_popup(&mut self, cx: &mut Context<Self>) {
         self.generation += 1;
         if let Some(popup) = self.popup.take() {
@@ -1090,9 +1127,10 @@ impl Daemon {
         }
         self.close_icon(cx);
         let desktop = self.desktop.clone();
+        let screen = desktop.clone();
         let lang = self.translator.config().ocr_lang;
         cx.spawn(async move |daemon, cx| {
-            let picture = cx.background_spawn(async { capture::region() }).await;
+            let picture = cx.background_spawn(async move { screen.region() }).await;
             let _ = daemon.update(cx, |daemon, _| daemon.capturing = false);
             // Nothing opens when the user cancelled.
             let (Ok(Some(picture)), Some(daemon)) = (picture, daemon.upgrade()) else {
@@ -1134,7 +1172,7 @@ impl Daemon {
     }
 
     fn refresh_theme(&mut self, cx: &mut Context<Self>) {
-        let palette = palette(&self.translator.config(), cx);
+        let palette = palette(&self.translator.config(), &self.desktop, cx);
         if palette != self.palette {
             style::apply(&palette, cx);
             self.palette = palette;

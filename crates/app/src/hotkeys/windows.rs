@@ -64,6 +64,11 @@ impl Keys {
         }
     }
 
+    /// Windows gives the keys back when sdich ends.
+    pub fn start_sdich(&self) -> bool {
+        false
+    }
+
     /// Registers all keys. The error names the ones that another program holds.
     pub fn register(&self) -> Result<(), String> {
         let hotkeys = self.read().unwrap_or_default();

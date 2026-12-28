@@ -15,6 +15,7 @@ pub enum Refusal {
     NoWindow,
     WindowChanged,
     SelectionChanged,
+    KeysHeld,
 }
 
 /// The selection is trimmed for the translator; its outer spaces go back around the result.
@@ -38,6 +39,10 @@ pub fn paste_over(
     selected: &str,
     translated: &str,
 ) -> Result<std::result::Result<(), Refusal>> {
+    // Before the checks, because the user can go to another window in the meantime.
+    if !desktop.wait_for_release()? {
+        return Ok(Err(Refusal::KeysHeld));
+    }
     if !has_focus(desktop, window)? {
         return Ok(Err(Refusal::WindowChanged));
     }

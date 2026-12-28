@@ -1,0 +1,36 @@
+sdich is running
+== reading
+ok: AC-1 Super+Shift+D shows the translation at the pointer, and the app keeps the focus
+ok: AC-1 the same key closes it
+ok: AC-1 the key works at every moment of the icons
+ok: AC-1 the key works beside other scripts of KWin
+== replacing
+ok: AC-2 Super+Alt+D replaces exactly the selection and keeps the clipboard
+ok: AC-2 a hotkey that is still held does not spoil the paste
+ok: AC-2 nothing is pasted after the selection changed
+ok: AC-2 nothing is pasted after a move to another window
+ok: AC-2 Konsole gets no paste
+== clicking_outside
+ok: AC-3 a click inside keeps the popup
+ok: AC-3 a click outside closes it, and the same press selects 'mall tools ' below
+ok: AC-3 a pinned popup stays, and closes again after unpinning
+ok: AC-3 it works after a crash with an open popup
+== icons
+ok: AC-4 the first icon beside a selection opens the translation
+ok: AC-4 the second icon replaces the selection
+== region
+ok: AC-6 Escape cancels
+ok: AC-6 a region is read and translated, and its picture is deleted
+== session
+ok: AC-8 the switch adds and removes the file, and a removed one stays away
+== hotkeys
+ok: AC-5 KDE has the five hotkeys
+ok: AC-5 Super+Alt+E and Super+Y work
+ok: AC-5 Not changed. SUPER + J is used by: Do jump (Other program)
+ok: AC-5 a new key works at once and after a restart
+ok: AC-5 at the first start a used key stays with its owner
+== colours
+ok: AC-9 sdich follows light and dark of Plasma, also while it runs
+== panel
+ok: AC-7 the icon is in the panel of Plasma, and a click opens the window
+all passed

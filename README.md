@@ -122,6 +122,25 @@ It is not signed yet, so Windows can show a warning: choose **More info**, then 
 Select text and press Ctrl Alt D to read it, or Ctrl Alt R to replace it. The settings change the keys.
 [What is tested and what is missing](https://github.com/luukhoahoc/sdich/releases/tag/v0.2.0-beta.2)
 
+### KDE Plasma 6, to try out
+
+For Plasma 6.3 or newer on Wayland, tested on 6.8. On Arch:
+
+```bash
+sudo pacman -S --needed wl-clipboard libxkbcommon-x11 spectacle libnotify tesseract tesseract-data-eng
+curl -fL https://github.com/luukhoahoc/sdich/releases/download/v0.2.0-beta.2/sdich-linux-x86_64.tar.gz |
+  tar -xz -C ~/.local --strip-components=1
+~/.local/bin/sdich start
+```
+
+That is all: sdich asks KDE for its hotkeys and starts with the session from then on. The keys are the
+same as on Hyprland, except that **Super Shift D** reads a selection, because KDE shows the desktop with
+Super D. When another program has one of the keys, it keeps it, and sdich tells you to pick another one in
+the settings. After drawing a screen region, press Enter.
+
+While a popup is open, sdich loads a small KWin effect that closes it on a click outside. It is in
+`~/.local/share/kwin/effects/sdich`.
+
 ### Ready-made
 
 For Hyprland on x86_64. On Arch and Omarchy:
@@ -166,9 +185,10 @@ sdich setup hyprland --write
 
 `sdich settings` or the tray icon opens the settings. Every change is saved at once.
 
-- **Hotkeys:** a new key works at once. sdich changes only that key in `~/.config/hypr/sdich.lua`
+- **Hotkeys:** a new key works at once. On KDE they are in its System Settings too. On Hyprland sdich
+  changes only that key in `~/.config/hypr/sdich.lua`
   and refuses one that another action uses. Keys written in another way are shown and left alone.
-- **Appearance:** Vietnamese or English, the colours of Omarchy, light or dark, the size of the
+- **Appearance:** Vietnamese or English, the colours of Omarchy or KDE, light or dark, the size of the
   icons, and motion effects.
 - **General:** the icons and the apps without them, the languages in pictures, the start with the
   session, and notifications.
@@ -221,7 +241,7 @@ picks, and any other model in the list can be chosen instead, also a paid one.
 
 ## Limits
 
-- Hyprland, and Windows 11 as a beta. macOS comes next, see the [roadmap](#roadmap).
+- Hyprland. KDE Plasma 6 and Windows 11 to try out. macOS comes next, see the [roadmap](#roadmap).
 - The icons open beside the pointer, so they can be far from text that was selected with the keyboard.
 - Wayland does not tell whether a text can be edited. Replacing text on a web page changes nothing,
   and the popup keeps the translation for 3 seconds with a Copy button.
@@ -250,13 +270,15 @@ wanted to do.
 ```bash
 cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked
 tests/e2e/nested.sh             # all desktop tests, or: tests/e2e/nested.sh icon popup
+tests/e2e/plasma.py             # the same for KDE Plasma, or: tests/e2e/plasma.py reading icons
 tests/e2e/providers.py
 ```
 
 `nested.sh` runs the tests in a Hyprland of their own, in a window on workspace 95, so the desktop
 stays free. Do not open workspace 95 while they run, or the real pointer makes tests fail. Only the
 tray icon of `tray` shows in the real bar. The tests need `yad`, `wtype`, `jq`, `kitty`, `socat`,
-`grim` and `hypruse`. `providers.py` opens no window. A single script run without `nested.sh` drives
+`grim` and `hypruse`. `plasma.py` uses a KWin that draws into memory, and its first lines list what it
+needs. `providers.py` opens no window. A single script run without `nested.sh` drives
 the live desktop.
 
 ## Thanks

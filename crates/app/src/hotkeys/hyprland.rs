@@ -2,30 +2,17 @@
 //! key in its own line, because people edit that file too.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context as _, Result};
-use sdich_core::ipc::Request;
 use sdich_core::paths;
-use sdich_core::translator::Translator;
-use sdich_platform::Desktop;
-use sdich_platform::hyprland::Bind;
+use sdich_platform::hyprland::{Bind, Hyprland};
 
+use super::linux::COMMANDS;
 use super::{Hotkeys, name, refused, split};
 use crate::text::tr;
 
 const FILE: &str = "sdich.lua";
-/// The commands a key can run, in the order of the setup file.
-pub const COMMANDS: [&str; 5] = ["selection", "replace", "input", "ocr", "smart"];
-/// The modifiers the settings offer, with Hyprland's bits for them.
-pub const MODIFIERS: [(&str, u32); 5] = [
-    ("SUPER", 64),
-    ("SUPER + ALT", 72),
-    ("SUPER + CTRL", 68),
-    ("SUPER + SHIFT", 65),
-    ("CTRL + ALT", 12),
-];
 /// Hyprland needs a moment to load its files again.
 const LOAD_CHECKS: u32 = 20;
 const LOAD_PAUSE: Duration = Duration::from_millis(100);
@@ -36,7 +23,7 @@ const START_WITH_SESSION: &str = r#"hl.exec_cmd("sdich start --session")"#;
 /// The binds in the setup file, which Hyprland loads.
 #[derive(Clone)]
 pub struct Keys {
-    desktop: Desktop,
+    desktop: Hyprland,
     dir: PathBuf,
 }
 
@@ -130,17 +117,11 @@ fn owner<'a>(
 }
 
 impl Keys {
-    /// Hyprland runs the command line for a key, so nothing is asked for here.
-    pub fn new(desktop: Desktop, _: Arc<Translator>, _: async_channel::Sender<Request>) -> Self {
+    pub fn new(desktop: Hyprland) -> Self {
         Self {
             desktop,
             dir: paths::hypr_config_dir(),
         }
-    }
-
-    /// Hyprland holds the keys already.
-    pub fn register(&self) -> Result<(), String> {
-        Ok(())
     }
 
     /// `None` without a setup file.

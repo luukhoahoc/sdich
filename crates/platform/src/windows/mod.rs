@@ -90,6 +90,11 @@ impl Desktop {
         selection::read(may_copy)
     }
 
+    /// `paste` lets go of the keys that the user holds.
+    pub fn wait_for_release(&self) -> Result<bool> {
+        Ok(true)
+    }
+
     pub fn paste(&self) -> Result<()> {
         input::paste()
     }
