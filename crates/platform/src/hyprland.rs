@@ -10,7 +10,7 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
 
-use crate::{ActiveWindow, Monitor, Point, Selection, clipboard};
+use crate::{ActiveWindow, Monitor, Point};
 
 #[derive(Clone)]
 pub struct Hyprland {
@@ -142,14 +142,6 @@ impl Hyprland {
             .or(monitors.first())
             .context("Hyprland gave no monitors")?;
         Ok((pointer, monitor.clone()))
-    }
-
-    /// Wayland keeps the selected text, so it is never copied.
-    pub fn selection(&self, _may_copy: bool) -> Result<Selection> {
-        Ok(match clipboard::selection()? {
-            Some(text) => Selection::Told(text),
-            None => Selection::Nothing,
-        })
     }
 
     fn pointer_position(&self) -> Result<Point> {

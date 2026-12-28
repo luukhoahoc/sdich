@@ -129,15 +129,7 @@ impl Field {
             Self::Tone => numbered(Tone::ALL.map(tone_name)),
             // Each language has its own name, so it is found in a foreign interface.
             Self::Language => numbered(["Tiếng Việt", "English"]),
-            Self::Theme => numbered([
-                if cfg!(target_os = "linux") {
-                    tr("Follow Omarchy", "Theo Omarchy")
-                } else {
-                    tr("Follow Windows", "Theo Windows")
-                },
-                tr("Light", "Sáng"),
-                tr("Dark", "Tối"),
-            ]),
+            Self::Theme => numbered([system_colours(), tr("Light", "Sáng"), tr("Dark", "Tối")]),
             Self::IconSize => numbered([
                 tr("Small, 28 px", "Nhỏ, 28 px"),
                 tr("Medium, 34 px", "Vừa, 34 px"),
@@ -598,7 +590,7 @@ impl SettingsView {
             .child(
                 self.row(
                     tr("Start with the session", "Chạy cùng phiên đăng nhập"),
-                    if cfg!(target_os = "linux") {
+                    if self.keys.start_sdich() {
                         tr(
                             "When off, the first hotkey starts it",
                             "Khi tắt, phím tắt đầu tiên sẽ khởi động sdich",
@@ -857,6 +849,18 @@ impl SettingsView {
 }
 
 /// The rows of one page.
+/// The first choice for the colours.
+fn system_colours() -> &'static str {
+    #[cfg(windows)]
+    return tr("Follow Windows", "Theo Windows");
+    #[cfg(target_os = "linux")]
+    if sdich_platform::plasma::is_session() {
+        tr("Follow KDE", "Theo KDE")
+    } else {
+        tr("Follow Omarchy", "Theo Omarchy")
+    }
+}
+
 fn page() -> Div {
     div().flex().flex_col()
 }
