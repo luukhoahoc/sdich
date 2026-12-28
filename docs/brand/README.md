@@ -1,15 +1,16 @@
 # sdich brand
 
 The Vietnamese word is *dịch* (translate). Its dot below is an apricot blossom, *hoa mai*. The app
-icon keeps the same pair: the letter **s** over the same blossom.
+icon keeps the same pair: the letter **s** with the same blossom as its full stop.
 
 | File | Use |
 |---|---|
 | `assets/sdich.svg` | App icon, 48 px and up |
-| `assets/sdich-small.svg` | The same icon with a larger letter and blossom, 16 to 32 px. The popup and the window use it |
+| `assets/sdich-small.svg` | The same pair, centred and 12 % larger, 16 to 32 px. The popup and the window use it |
+| `crates/app/windows/sdich.ico` | Windows program and tray icon, made from the small icon |
 | `docs/brand/wordmark.svg`, `wordmark-dark.svg` | Wordmark for light and dark backgrounds |
-| `docs/brand/reference.webp` | The Muse Image picture the wordmark follows. Reference only |
-| `docs/brand/source/build_logo.py` | Builds every SVG: `uv run docs/brand/source/build_logo.py` |
+| `docs/brand/source/wordmark.webp`, `icon.webp` | The approved Muse Image artwork that is traced |
+| `docs/brand/source/build_logo.py` | Builds every file above: `uv run docs/brand/source/build_logo.py` |
 
 | Colour | Hex |
 |---|---|
@@ -19,6 +20,4 @@ icon keeps the same pair: the letter **s** over the same blossom.
 
 - Do not use the letter "ị" alone as an icon. On its own it is a Vietnamese nursery word for going
   to the toilet.
-- At 16 px the blossom reads as a yellow star, not as five petals.
-- The lettering is Baloo 2 ExtraBold, written as outlines. The font is under the SIL Open Font
-  License, in `source/fonts/`.
+- At 16 px the hole in the blossom closes and the petals are hard to tell apart.

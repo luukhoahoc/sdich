@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/sdich.svg" width="112" alt="The letter s over an apricot blossom">
+<img src="assets/sdich.svg" width="112" alt="The letter s beside an apricot blossom">
 
 # sdich
 
