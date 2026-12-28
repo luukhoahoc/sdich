@@ -1,6 +1,6 @@
 == selection
 ok: AC-1 the popup shows the translation
-ok: AC-2 the active window stayed 0x55c6757ac500
+ok: AC-2 the active window stayed 0x55aa69d5e740
 ok: AC-5 the same hotkey closes the popup
 ok: AC-5 a new translation takes the place of the old popup
 == placement
@@ -21,7 +21,7 @@ ok: AC-5 the popup's Copy button works and the focus stays
 ok: AC-5 the close button closes the popup
 ok: AC-10 the window's Copy button works
 == theme
-ok: AC-23 the open window changed colours after 981 ms
+ok: AC-23 the open window changed colours after 990 ms
 == region
 ok: AC-13 the region was read and translated
 ok: the picture was deleted
@@ -41,14 +41,14 @@ ok: parity AC-20 the switch stops the start with the session, and a command stil
 ok: a dead provider is named: No provider answered. Custom: unreachable (connection failed)
 == icon
 ok: AC-7 the idle daemon and watcher used 0 CPU ticks in 8 s
-ok: AC-1 the icon opened 236 ms after a mouse selection and the focus stayed
+ok: AC-1 the icon opened 245 ms after a mouse selection and the focus stayed
 ok: AC-4 no request and no log line before the click
 ok: parity AC-1 both icons show side by side
 ok: AC-3 a click on the icon opened the popup with the translation of 'n idle window draws nothing.'
 ok: AC-1 the icon is whole on the screen at the edges
-ok: AC-1 the slowest of 10 icons took 298 ms
+ok: AC-1 the slowest of 10 icons took 304 ms
 ok: AC-2 20 quick changes opened one icon
-ok: AC-5 the icon left after 4018 ms
+ok: AC-5 the icon left after 3980 ms
 ok: AC-5 the icon left when the selection was cleared
 ok: AC-5 a new selection takes the old icon away and gets its own
 ok: AC-5 the hotkey takes the icon away

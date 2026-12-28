@@ -73,6 +73,14 @@ impl Desktop {
         }
     }
 
+    /// Waits until a paste is not mixed with the keys that the user holds. Hyprland keeps them apart.
+    pub fn wait_for_release(&self) -> Result<bool> {
+        match self {
+            Self::Hyprland(_) => Ok(true),
+            Self::Plasma(plasma) => plasma.wait_for_release(),
+        }
+    }
+
     pub fn paste(&self) -> Result<()> {
         match self {
             Self::Hyprland(hyprland) => hyprland.paste(),

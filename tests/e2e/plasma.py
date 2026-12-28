@@ -294,6 +294,21 @@ def replacing():
     ok("AC-2 Super+Alt+D replaces exactly the selection and keeps the clipboard")
     close(one)
 
+    one = editor("one", text)
+    for key in [SUPER, ALT, D]:
+        keys.key(key, True)
+    keys.key(D, False)
+    time.sleep(1)
+    check("it waits for the keys", popup() and not popup("replaced"), popup())
+    keys.key(ALT, False)
+    keys.key(SUPER, False)
+    check("then it is replaced", until(3, lambda: popup("replaced")), popup())
+    close()
+    got = select_all()
+    check("the field has the translation", got == f"[dịch] {text}", got)
+    ok("AC-2 a hotkey that is still held does not spoil the paste")
+    close(one)
+
     text = "hẹn gặp lại bạn"
     two = editor("two", text)
     (work / "delay").write_text("2")
@@ -687,6 +702,8 @@ try:
         except Exception as error:
             print(f"FAIL: {test.__name__}: {error!r}\nnotes: {notes()}", flush=True)
             failed.append(test.__name__)
+            for key in [CTRL, SHIFT, ALT, SUPER]:
+                keys.key(key, False)
             shot(f"fail-{test.__name__}")
             for child in children[own:]:
                 child.kill()

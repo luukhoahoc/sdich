@@ -6,6 +6,7 @@ ok: AC-1 the key works at every moment of the icons
 ok: AC-1 the key works beside other scripts of KWin
 == replacing
 ok: AC-2 Super+Alt+D replaces exactly the selection and keeps the clipboard
+ok: AC-2 a hotkey that is still held does not spoil the paste
 ok: AC-2 nothing is pasted after the selection changed
 ok: AC-2 nothing is pasted after a move to another window
 ok: AC-2 Konsole gets no paste

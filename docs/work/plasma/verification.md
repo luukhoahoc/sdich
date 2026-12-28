@@ -1,6 +1,6 @@
 # Verification: plasma
 
-Plasma 6.8.3 on Arch, 2026-12-28. `tests/e2e/plasma.py` (the spec calls it `plasma.sh`) uses the release build of `evidence/build.sha256` in a KWin that draws into memory, with real key presses and clicks. All 24 checks passed.
+Plasma 6.8.3 on Arch, 2026-12-28. `tests/e2e/plasma.py` (the spec calls it `plasma.sh`) uses the release build of `evidence/build.sha256` in a KWin that draws into memory, with real key presses and clicks. All 25 checks passed.
 
 | ID | Result | Evidence |
 |---|---|---|
@@ -19,6 +19,10 @@ Plasma 6.8.3 on Arch, 2026-12-28. `tests/e2e/plasma.py` (the spec calls it `plas
 ## Found by the checks and fixed
 - sdich crashed when a hotkey came at the moment an icon opened. The code was new on this branch, and Hyprland had it too.
 - A hotkey did nothing when KWin gave two scripts the same number. This can happen at any time beside other KWin scripts. sdich now notices it, and says so when a hotkey fails.
+- Holding Super+Alt+D for 0.15 seconds or longer spoiled the paste, and sdich still said "Replaced". It now waits until the keys are up, for 5 seconds at most. Found by the review.
+
+## Known
+- Without a running KWin, `sdich start` waits 8 seconds and then only says that the daemon did not start. `sdich-daemon` names the reason.
 
 ## Not checked
 - A real Plasma session: a second monitor, a scaled screen, a start with the session, Plasma's own notifications.

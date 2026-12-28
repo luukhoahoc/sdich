@@ -22,6 +22,8 @@ pub use shortcuts::{Action, Owner};
 
 const KWIN: &str = "org.kde.KWin";
 const PATIENCE: Duration = Duration::from_secs(2);
+/// How long the user can hold the hotkey before a paste is given up.
+const RELEASE_TIME: Duration = Duration::from_secs(5);
 /// Between the end of a script and its answer.
 const ANSWER_LAG: Duration = Duration::from_millis(100);
 /// The object that KWin's scripts send their answer to.
@@ -178,6 +180,11 @@ impl Plasma {
     pub fn watch_clicks_outside(&self) -> ClickWatch {
         let _ = self.clicks.send(true);
         ClickWatch(self.clicks.clone())
+    }
+
+    /// False when the user still holds a modifier after some seconds.
+    pub fn wait_for_release(&self) -> Result<bool> {
+        keyboard::wait_for_release(RELEASE_TIME)
     }
 
     pub fn paste(&self) -> Result<()> {
