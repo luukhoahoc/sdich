@@ -106,8 +106,8 @@ impl Source for App {
         clipboard::version().into()
     }
 
-    fn text(&self) -> Result<Option<String>> {
-        clipboard::text()
+    fn exchange(&self, saved: &clipboard::Saved, only_from_app: bool) -> Result<Option<String>> {
+        clipboard::exchange(saved, only_from_app.then_some(self.0))
     }
 
     fn save(&self) -> Result<clipboard::Saved> {

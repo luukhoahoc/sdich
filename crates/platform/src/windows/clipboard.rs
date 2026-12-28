@@ -90,6 +90,18 @@ impl Open {
         self.write(TEXT, &bytes)
     }
 
+    fn restore(&self, saved: &Saved) -> Result<()> {
+        unsafe { EmptyClipboard()? };
+        for (format, content) in &saved.0 {
+            self.write(*format, content)?;
+        }
+        if saved.0.is_empty() {
+            return Ok(());
+        }
+        // It is in the history already, from when the user copied it.
+        self.mark_passing()
+    }
+
     /// Asks clipboard managers and the history of Windows not to keep the content.
     fn mark_passing(&self) -> Result<()> {
         for name in [
@@ -159,14 +171,19 @@ pub fn save() -> Result<Saved> {
 }
 
 pub fn restore(saved: &Saved) -> Result<()> {
+    Open::new()?.restore(saved)
+}
+
+/// Puts `saved` in the place of a text and returns that text. No other program can use the clipboard
+/// meanwhile. Does nothing without a text, or when it is not from the process `from`.
+pub fn exchange(saved: &Saved, from: Option<u32>) -> Result<Option<String>> {
     let clipboard = Open::new()?;
-    unsafe { EmptyClipboard()? };
-    for (format, content) in &saved.0 {
-        clipboard.write(*format, content)?;
+    if from.is_some() && owner() != from {
+        return Ok(None);
     }
-    if saved.0.is_empty() {
-        return Ok(());
+    let text = clipboard.text();
+    if text.is_some() {
+        clipboard.restore(saved)?;
     }
-    // It is in the history already, from when the user copied it.
-    clipboard.mark_passing()
+    Ok(text)
 }

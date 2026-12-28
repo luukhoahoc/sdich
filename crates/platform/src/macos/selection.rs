@@ -70,8 +70,11 @@ impl Source for App {
         clipboard::version() as i64
     }
 
-    fn text(&self) -> Result<Option<String>> {
-        Ok(clipboard::text())
+    fn exchange(&self, saved: &clipboard::Saved, only_from_app: bool) -> Result<Option<String>> {
+        if only_from_app && !self.is_from_app() {
+            return Ok(None);
+        }
+        clipboard::exchange(saved)
     }
 
     fn save(&self) -> Result<clipboard::Saved> {

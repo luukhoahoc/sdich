@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 
 const STEP: Duration = Duration::from_millis(5);
+const FILL_TIME: Duration = Duration::from_millis(300);
 
 pub struct Times {
     /// How long the user waits for the text.
@@ -28,8 +29,10 @@ pub trait Source: Send + 'static {
     type Saved: Send;
     /// Goes up with every change of the clipboard.
     fn version(&self) -> i64;
-    /// None when the clipboard has no text.
-    fn text(&self) -> Result<Option<String>>;
+    /// Reads the text and gives the clipboard its old content back, in one step, because something
+    /// that is copied in between would be lost. None when there is no text, or when it must be from
+    /// the app and is not. The clipboard is then as it was.
+    fn exchange(&self, saved: &Self::Saved, only_from_app: bool) -> Result<Option<String>>;
     fn save(&self) -> Result<Self::Saved>;
     fn restore(&self, saved: &Self::Saved) -> Result<()>;
     fn press_copy(&self) -> Result<()>;
@@ -86,12 +89,14 @@ fn wait_for_late<S: Source>(
             return 0;
         }
         if source.version() != version {
-            // Without a text it was emptied, by a password manager for example.
-            if !source.is_from_app()
-                || text_within(source, Duration::from_millis(300)).is_none()
-                || source.restore(saved).is_err()
-            {
-                return 0;
+            // Some apps empty the clipboard first and fill it a moment later. When no text comes, it
+            // was emptied on purpose, by a password manager for example.
+            let filled = Instant::now() + FILL_TIME;
+            while !matches!(source.exchange(saved, true), Ok(Some(_))) {
+                if !source.is_from_app() || source.user_can_copy() || Instant::now() > filled {
+                    return 0;
+                }
+                std::thread::sleep(STEP);
             }
             version = source.version();
             owed -= 1;
@@ -102,18 +107,6 @@ fn wait_for_late<S: Source>(
         std::thread::sleep(STEP);
     }
     0
-}
-
-/// Some apps empty the clipboard first and fill it a moment later.
-fn text_within<S: Source>(source: &S, time: Duration) -> Option<String> {
-    let deadline = Instant::now() + time;
-    loop {
-        let text = source.text().ok().flatten();
-        if text.is_some() || Instant::now() > deadline {
-            return text;
-        }
-        std::thread::sleep(STEP);
-    }
 }
 
 /// The selected text, or None when the app does not copy in time. `watch` belongs to the clipboard,
@@ -136,8 +129,16 @@ pub fn copy<S: Source>(
         owed += 1;
         None
     } else {
-        let text = text_within(&source, deadline.saturating_duration_since(Instant::now()));
-        source.restore(&saved)?;
+        let mut text = source.exchange(&saved, false);
+        while !matches!(text, Ok(Some(_))) && Instant::now() < deadline {
+            std::thread::sleep(STEP);
+            text = source.exchange(&saved, false);
+        }
+        // A picture was copied, for example.
+        if !matches!(text, Ok(Some(_))) {
+            source.restore(&saved)?;
+        }
+        let text = text?;
         version = source.version();
         text
     };
@@ -195,8 +196,13 @@ mod tests {
             self.0.lock().unwrap().version
         }
 
-        fn text(&self) -> Result<Option<String>> {
-            Ok(self.now())
+        fn exchange(&self, saved: &Option<String>, only_from_app: bool) -> Result<Option<String>> {
+            let mut state = self.0.lock().unwrap();
+            if state.text.is_none() || only_from_app && state.from_other {
+                return Ok(None);
+            }
+            state.version += 1;
+            Ok(std::mem::replace(&mut state.text, saved.clone()))
         }
 
         fn save(&self) -> Result<Option<String>> {
@@ -285,6 +291,19 @@ mod tests {
             wait(400);
             assert_eq!(app.now().as_deref(), text);
         }
+    }
+
+    /// The app empties the clipboard, and another program fills it before the app does.
+    #[test]
+    fn a_copy_in_the_middle_of_a_late_answer_stays() {
+        let (app, watch) = (Fake::new(&[None]), Mutex::new(None));
+        assert_eq!(copy(app.clone(), &SHORT, &watch).unwrap(), None);
+        app.put(None);
+        wait(50);
+        app.0.lock().unwrap().from_other = true;
+        app.put(Some("from another program"));
+        wait(400);
+        assert_eq!(app.now().as_deref(), Some("from another program"));
     }
 
     #[test]

@@ -90,3 +90,15 @@ pub fn restore(saved: &Saved) -> Result<()> {
     });
     write(items.collect())
 }
+
+/// Puts `saved` in the place of a text and returns that text. Does nothing without a text, or when
+/// something else came in while it was read. macOS cannot lock the clipboard for longer.
+pub fn exchange(saved: &Saved) -> Result<Option<String>> {
+    let before = version();
+    let text = text();
+    if text.is_none() || version() != before {
+        return Ok(None);
+    }
+    restore(saved)?;
+    Ok(text)
+}
