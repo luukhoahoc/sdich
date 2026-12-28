@@ -1,8 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.2.0-beta.3
 
-- **Pick the provider in the popup:** click the name of the provider at the top, choose another one, and sdich translates that text again with it. The choice counts for that text only, and the order in your settings stays.
+- **Pick the provider in the popup:** click the name of the provider at the top, choose another one, and sdich translates that text again with it. The choice counts for that text only, and the order in your settings stays. "Open in window" still uses your usual order.
+
+Still for trying out, on both systems:
+
+- **Windows 11:** tested on GitHub's Windows machines, not yet on a real PC, with a second monitor or with a scaled screen. Reading text in a part of the screen is missing, and sdich cannot read or paste in programs that run as administrator. When you click or press a key that can copy while an app is very slow to copy, a late copy can still replace what was in your clipboard. The installer is not signed, so Windows can warn: choose "More info", then "Run anyway".
+- **KDE Plasma 6.3 or newer on Wayland:** tested on Plasma 6.8 in an automatic session, with a GTK text field and Konsole. A real session, browsers, a second monitor and a scaled screen are not tested yet.
+
+On Hyprland, version 0.1.0 stays the one that the install command gets.
 
 ## 0.2.0-beta.2
 

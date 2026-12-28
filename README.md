@@ -115,13 +115,13 @@ sdich translate --json "Hẹn gặp bạn ngày mai"
 
 ### Windows 11, to try out
 
-Version 0.2.0-beta.2 is the current one for Windows. Get the
-[installer](https://github.com/luukhoahoc/sdich/releases/download/v0.2.0-beta.2/sdich-windows-x86_64-setup.exe)
-or the [zip](https://github.com/luukhoahoc/sdich/releases/download/v0.2.0-beta.2/sdich-windows-x86_64.zip).
+Version 0.2.0-beta.3 is the current one for Windows. Get the
+[installer](https://github.com/luukhoahoc/sdich/releases/download/v0.2.0-beta.3/sdich-windows-x86_64-setup.exe)
+or the [zip](https://github.com/luukhoahoc/sdich/releases/download/v0.2.0-beta.3/sdich-windows-x86_64.zip).
 It is not signed yet, so Windows can show a warning: choose **More info**, then **Run anyway**.
 
 Select text and press Ctrl Alt D to read it, or Ctrl Alt R to replace it. The settings change the keys.
-[What is tested and what is missing](https://github.com/luukhoahoc/sdich/releases/tag/v0.2.0-beta.2)
+[What is tested and what is missing](https://github.com/luukhoahoc/sdich/releases/tag/v0.2.0-beta.3)
 
 ### KDE Plasma 6, to try out
 
@@ -129,7 +129,7 @@ For Plasma 6.3 or newer on Wayland, tested on 6.8. On Arch:
 
 ```bash
 sudo pacman -S --needed wl-clipboard libxkbcommon-x11 spectacle libnotify tesseract tesseract-data-eng
-curl -fL https://github.com/luukhoahoc/sdich/releases/download/v0.2.0-beta.2/sdich-linux-x86_64.tar.gz |
+curl -fL https://github.com/luukhoahoc/sdich/releases/download/v0.2.0-beta.3/sdich-linux-x86_64.tar.gz |
   tar -xz -C ~/.local --strip-components=1
 ~/.local/bin/sdich start
 ```
