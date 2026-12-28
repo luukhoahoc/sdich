@@ -138,12 +138,16 @@ def keys():
     providers = json.loads(sdich("providers", "list", "--json"))["providers"]
     pool = next(p for p in providers if p["id"] == "mistral")["keys"]
     check("it is there after a restart", len(pool) == 1, pool)
+    # A running sdich keeps its lock file to itself, and nobody else can read that.
+    sdich("quit")
+    until(10, lambda: not runs())
     folders = [settings.parent, pathlib.Path(os.environ["LOCALAPPDATA"], "sdich")]
     files = [f for folder in folders if folder.exists() for f in folder.rglob("*") if f.is_file()]
     leaks = [f.name for f in files if secret.encode() in f.read_bytes()]
     check("no file holds it", files and not leaks, leaks or [f.name for f in files])
     sdich("providers", "remove", "mistral", pool[0]["id"])
     check("it is deleted again", not listed())
+    sdich("start")
 
 
 def update():
