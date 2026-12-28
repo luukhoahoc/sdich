@@ -124,7 +124,7 @@ Select text and press Ctrl Alt D to read it, or Ctrl Alt R to replace it. The se
 
 ### KDE Plasma 6, to try out
 
-For Plasma 6 on Wayland. There is no ready-made file for it yet, so [build it yourself](#build-it-yourself)
+For Plasma 6.3 or newer on Wayland, tested on 6.8. There is no ready-made file for it yet, so [build it yourself](#build-it-yourself)
 and leave out the last command. Then:
 
 ```bash

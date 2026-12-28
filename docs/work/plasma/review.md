@@ -1,10 +1,12 @@
 # Review: plasma
 
 Builder: Lia
-Reviewer: two independent subagents (GPT-6 Luna), on e19313a
-Verdict: CHANGES NEEDED on e19313a. The fix below waits for a second look.
+Reviewer: independent subagents (GPT-6 Luna), on e19313a and on the fix fa98d7f
+Verdict: PASS on fa98d7f, after CHANGES NEEDED on e19313a
 
 The first reviewer ran only two of the ten scenarios, because of a wrong path. The builder ran the seven missing ones on the program: six passed, and the seventh is under "Known" in `verification.md`. The second reviewer read the code.
+
+The look at the fix found no defect. It asked about older KWin and about a key that stays down. KWin tells the held keys since 6.3, so the README asks for that version. With the keys held for more than 5 seconds sdich pastes nothing and says why; tried on the program.
 
 ## Findings
 

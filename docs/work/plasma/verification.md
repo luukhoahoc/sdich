@@ -27,4 +27,4 @@ Plasma 6.8.3 on Arch, 2026-12-28. `tests/e2e/plasma.py` (the spec calls it `plas
 ## Not checked
 - A real Plasma session: a second monitor, a scaled screen, a start with the session, Plasma's own notifications.
 - Browsers and Electron apps on Plasma. The checks use a GTK text field and Konsole.
-- Other versions of Plasma than 6.8.3.
+- Other versions of Plasma than 6.8.3. By the source of KWin, replacing needs 6.3 or newer.
