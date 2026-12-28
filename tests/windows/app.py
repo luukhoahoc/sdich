@@ -480,6 +480,40 @@ class Film:
         (folder / "list.txt").write_text("".join(lines))
 
 
+def slow_app():
+    """The clipboard of the user survives an app that copies too late for sdich."""
+    print("== an app that copies late")
+    for mode in ["late", "never"]:
+        folder = work / f"late-{mode}"
+        folder.mkdir()
+        (folder / "mode").write_text(mode)
+        copied = lambda: (folder / "copied").read_text().split("\n")[:-1] if (folder / "copied").exists() else []
+        process = subprocess.Popen([sys.executable, root / "tests" / "windows" / "late.py", folder])
+        try:
+            window = until(20, lambda: find("sdich-late"))
+            time.sleep(1)
+            click_in(window, 250, 150)
+            check(f"{mode}: the app is in front", in_front() == window, title(in_front()))
+            clipboard("copied before")
+            press(CTRL, ALT, ord("D"))
+            if mode == "late":
+                check("late: the app copies", until(12, copied) == ["selected in the slow app"], copied())
+                kept = until(4, lambda: clipboard() == "copied before")
+                check("late: the clipboard has its old content", kept, clipboard())
+            else:
+                # sdich has given up by now, and still watches the clipboard.
+                time.sleep(4)
+                check("never: nothing was copied", copied() == [] and clipboard() == "copied before", clipboard())
+                press(CTRL, ord("C"))
+                check("never: the user copies", until(5, copied) == ["copied by the user"], copied())
+                time.sleep(2)
+                check("never: what the user copied stays", clipboard() == "copied by the user", clipboard())
+        finally:
+            sdich("close")
+            process.kill()
+            until(5, lambda: not find("sdich-late"))
+
+
 def with_google():
     """The settings of a new user: no key, and Google translates."""
     print("== Google, without a key")
@@ -547,7 +581,7 @@ def main():
         sdich("start")
         check("sdich starts", status()["pid"])
         parts = [lambda name=name, path=path: in_browser(name, path) for name, path in BROWSERS.items()]
-        for part in [*parts, in_notepad, in_window, lifecycle, with_google]:
+        for part in [*parts, in_notepad, slow_app, in_window, lifecycle, with_google]:
             try:
                 part()
             except Exception as error:  # The other parts still tell something.
