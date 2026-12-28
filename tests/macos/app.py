@@ -16,6 +16,8 @@ import tempfile
 import threading
 import time
 
+from restart import RestartFailure, run_restart_cycles, wait_for_daemon
+
 app = pathlib.Path(sys.argv[1]).resolve()
 results = pathlib.Path(sys.argv[2]).resolve()
 results.mkdir(parents=True, exist_ok=True)
@@ -55,6 +57,8 @@ t.onmouseup = () => setTimeout(() => t.select(), 0);
 
 report = {}
 failed = []
+readiness_failed = False
+
 
 
 class Pages(http.server.BaseHTTPRequestHandler):
@@ -228,9 +232,14 @@ class Browser:
         subprocess.run(command, check=True)
         # The first start of an app on a fresh Mac can take more than a minute.
         if not until(120, lambda: "left" in report):
-            picture(f"{name}-not-open")
             raise RuntimeError(f"{name} did not open the page")
         time.sleep(3)
+        if path == "password":
+            visible = report.get("password") is True and "left" in report and "top" in report
+        else:
+            visible = report.get("value") == TEXT and report.get("focused") is True
+        if not visible:
+            raise RuntimeError("visible sample fixture is not ready or focused")
         click(report["left"] + 100, report["top"] + 200)
         time.sleep(0.7)
 
@@ -344,20 +353,79 @@ def text_edit():
         subprocess.run(["pkill", "-9", "-x", "TextEdit"])
 
 
+def launch_daemon():
+    log = open(results / "daemon.txt", "a")
+    try:
+        return subprocess.Popen([programs / "sdich-daemon", "--background"], env=environment,
+                                stdout=log, stderr=log)
+    finally:
+        log.close()
+
+
+def status_command():
+    return [programs / "sdich", "status", "--json"]
+
+
 def start():
     global daemon
-    log = open(results / "daemon.txt", "a")
-    daemon = subprocess.Popen([programs / "sdich-daemon", "--background"], env=environment, stdout=log, stderr=log)
-    until(10, lambda: subprocess.run([programs / "sdich", "status"], env=environment, capture_output=True).returncode == 0)
+    daemon = launch_daemon()
+    try:
+        wait_for_daemon(daemon, status_command(), environment)
+    except Exception:
+        stop_owned_daemon(daemon)
+        raise
+
+def stop_owned_daemon(process):
+    if process is None or process.poll() is not None:
+        return
+    process.kill()
+    process.wait()
+
+
+def cleanup(owned_daemon, mock_process, page_server, page_thread_started=True):
+    cleanup_errors = []
+    if owned_daemon is not None and owned_daemon.poll() is None:
+        try:
+            quit_verified(owned_daemon.pid)
+            owned_daemon.wait(timeout=10)
+        except Exception as error:
+            cleanup_errors.append(f"daemon quit: {error}")
+            try:
+                stop_owned_daemon(owned_daemon)
+            except Exception as stop_error:
+                cleanup_errors.append(f"daemon stop: {stop_error}")
+    try:
+        if mock_process is not None:
+            mock_process.kill()
+            mock_process.wait()
+    except Exception as error:
+        cleanup_errors.append(f"mock stop: {error}")
+    if page_server is not None:
+        if page_thread_started:
+            try:
+                page_server.shutdown()
+            except Exception as error:
+                cleanup_errors.append(f"page server shutdown: {error}")
+        try:
+            page_server.server_close()
+        except Exception as error:
+            cleanup_errors.append(f"page server close: {error}")
+    return cleanup_errors
+
 
 
 def own_windows():
+    global readiness_failed
     print("== the window", flush=True)
     for appearance in ["light", "dark"]:
         sdich("quit")
         daemon.wait(10)
         settings(appearance=f'"{appearance}"')
-        start()
+        try:
+            start()
+        except Exception:
+            readiness_failed = True
+            raise
         for page in ["input", "providers", "settings"]:
             sdich(page)
             check(f"{appearance}: the {page} page opens", until(5, lambda: status()["window"]), status()["window"])
@@ -383,7 +451,6 @@ def lifecycle():
     sdich("quit")
     check("sdich quits", until(5, lambda: daemon.poll() is not None))
 
-
 def first_start():
     """Opened as an app, sdich has its own permissions, and it has none yet."""
     print("== the first start", flush=True)
@@ -397,29 +464,60 @@ def first_start():
         subprocess.run(["kill", str(pid)])
 
 
+def quit_verified(pid):
+    current = status()
+    if current.get("pid") != pid:
+        raise RestartFailure(f"refusing quit: expected pid={pid} reported={current.get('pid')}")
+    sdich("quit")
+
+
 def main():
-    subprocess.run(["swiftc", "-O", root / "tests/macos/windows.swift", "-o", work / "windows"], check=True)
-    pages = http.server.ThreadingHTTPServer(("127.0.0.1", PAGES), Pages)
-    threading.Thread(target=pages.serve_forever, daemon=True).start()
-    mock = subprocess.Popen([sys.executable, root / "tests" / "e2e" / "mock.py", str(PORT), str(work)])
+    global daemon
+    print("== independent restart cycles", flush=True)
     settings()
-    start()
     try:
+        cycles = run_restart_cycles(launch_daemon, status_command(), environment, quit_verified,
+                                    lambda appearance: settings(appearance=f'"{appearance}"'),
+                                    socket_state=lambda: "open" if pathlib.Path(environment["SDICH_SOCKET"]).exists()
+                                    else "closed",
+                                    record_cycle=lambda record: print(f"restart cycle: {record}", flush=True))
+    except RestartFailure as error:
+        check("independent restart cycles", False, str(error))
+        return 1
+    except Exception as error:
+        check("independent restart cycles", False, repr(error))
+        return 1
+
+    pages = None
+    page_thread_started = False
+    mock = None
+    try:
+        subprocess.run(["swiftc", "-O", root / "tests/macos/windows.swift", "-o", work / "windows"], check=True)
+        pages = http.server.ThreadingHTTPServer(("127.0.0.1", PAGES), Pages)
+        page_thread = threading.Thread(target=pages.serve_forever, daemon=True)
+        page_thread.start()
+        page_thread_started = True
+        mock = subprocess.Popen([sys.executable, root / "tests" / "e2e" / "mock.py", str(PORT), str(work)])
+        settings()
+        start()
         check("sdich starts", status()["pid"] == daemon.pid)
         parts = [lambda name=name: in_browser(name) for name in BROWSERS]
         parts += [lambda name=name: password(name) for name in BROWSERS]
         for part in [*parts, text_edit, own_windows, lifecycle, first_start]:
+            if readiness_failed:
+                break
             try:
                 part()
-            except Exception as error:  # The other parts still tell something.
+            except Exception as error:  # Preserve independent GUI evidence without capturing private screens.
                 check(getattr(part, "__name__", "part"), False, repr(error))
-                picture(f"error-{len(failed)}")
+    except Exception as error:
+        check("GUI setup or startup", False, repr(error))
     finally:
-        daemon.kill()
-        mock.kill()
-        pages.shutdown()
+        for cleanup_error in cleanup(daemon, mock, pages, page_thread_started):
+            check("cleanup", False, cleanup_error)
     print(f"{len(failed)} checks failed" if failed else "all checks passed")
     return 1 if failed else 0
 
 
-sys.exit(main())
+if __name__ == "__main__":
+    sys.exit(main())
