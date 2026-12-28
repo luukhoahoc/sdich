@@ -55,7 +55,8 @@ Phase 1, on both systems before anything else is built: select text in another a
 - [ ] T15 (AC-12): Keys in Credential Manager
 - [ ] T16: Sample images of popup, settings and typing window on Windows, shown to the author before polishing
 - [x] T17 (AC-14): Installer and zip, with uninstall
-- [ ] T18: **0.2.0-beta.1**, Windows and Linux
+- [x] T18: **0.2.0-beta.1**, Windows and Linux
+- [ ] **0.2.0-beta.2**: a late copy no longer replaces the clipboard
 
 ### Phase 3: macOS
 - [ ] T19 (AC-6, AC-10): Selection through the Accessibility interface, guarded copy as the last resort
@@ -64,7 +65,7 @@ Phase 1, on both systems before anything else is built: select text in another a
 - [ ] T22 (AC-6, AC-9, AC-13): Icons, popup over full-screen apps, several monitors
 - [ ] T23 (AC-11, AC-12): Hotkeys, menu bar icon, start at login, Keychain
 - [ ] T24 (AC-14): `sdich.app` for Apple silicon and Intel, signed with one lasting certificate, in a DMG
-- [ ] T25: **0.2.0-beta.2**, with macOS
+- [ ] T25: the next beta, with macOS
 
 ### Phase 4: release 0.2.0
 - [ ] T26 (AC-15): AUR packages: `sdich-bin` and `sdich`

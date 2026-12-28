@@ -114,13 +114,13 @@ sdich translate --json "Hẹn gặp bạn ngày mai"
 
 ### Windows 11, to try out
 
-Version 0.2.0-beta.1 is the first one for Windows. Get the
-[installer](https://github.com/luukhoahoc/sdich/releases/download/v0.2.0-beta.1/sdich-windows-x86_64-setup.exe)
-or the [zip](https://github.com/luukhoahoc/sdich/releases/download/v0.2.0-beta.1/sdich-windows-x86_64.zip).
+Version 0.2.0-beta.2 is the current one for Windows. Get the
+[installer](https://github.com/luukhoahoc/sdich/releases/download/v0.2.0-beta.2/sdich-windows-x86_64-setup.exe)
+or the [zip](https://github.com/luukhoahoc/sdich/releases/download/v0.2.0-beta.2/sdich-windows-x86_64.zip).
 It is not signed yet, so Windows can show a warning: choose **More info**, then **Run anyway**.
 
 Select text and press Ctrl Alt D to read it, or Ctrl Alt R to replace it. The settings change the keys.
-[What is tested and what is missing](https://github.com/luukhoahoc/sdich/releases/tag/v0.2.0-beta.1)
+[What is tested and what is missing](https://github.com/luukhoahoc/sdich/releases/tag/v0.2.0-beta.2)
 
 ### Ready-made
 

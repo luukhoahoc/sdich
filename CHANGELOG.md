@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0-beta.2
+
+- **Fixed on Windows:** your clipboard could lose its content when an app was very slow to copy. Some apps do not tell which text is selected, so sdich copies it and then puts your old content back. When the copy came after more than 1.5 seconds, the selected text stayed in the clipboard. sdich now watches for a late copy for 10 more seconds.
+
+What you copy yourself always stays. So when you click, or press a key that can copy, in those seconds, sdich stops watching, and a late copy can still replace the old content.
+
+The limits of 0.2.0-beta.1 below still apply. Windows can warn about the installer, because it is not signed yet. Choose "More info", then "Run anyway".
+
 ## 0.2.0-beta.1
 
 The first version for Windows 11, to try out. It looks and works as on Hyprland.
