@@ -142,12 +142,26 @@ def keys():
     sdich("quit")
     until(10, lambda: not runs())
     folders = [settings.parent, pathlib.Path(os.environ["LOCALAPPDATA"], "sdich")]
-    files = [f for folder in folders if folder.exists() for f in folder.rglob("*") if f.is_file()]
-    leaks = [f.name for f in files if secret.encode() in f.read_bytes()]
+    # The socket stays after sdich ended. It has no content, and Windows does not open it as a file.
+    files = [
+        f
+        for folder in folders
+        if folder.exists()
+        for f in folder.rglob("*")
+        if f.suffix != ".sock" and f.is_file()
+    ]
+
+    def holds(file):
+        try:
+            return secret.encode() in file.read_bytes()
+        except OSError as error:
+            raise RuntimeError(f"cannot read {file}: {error}") from error
+
+    leaks = [f.name for f in files if holds(f)]
     check("no file holds it", files and not leaks, leaks or [f.name for f in files])
+    sdich("start")
     sdich("providers", "remove", "mistral", pool[0]["id"])
     check("it is deleted again", not listed())
-    sdich("start")
 
 
 def update():
