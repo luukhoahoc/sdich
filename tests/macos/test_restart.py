@@ -259,8 +259,9 @@ class RestartTests(unittest.TestCase):
                 temporary.return_value.__enter__.return_value = "/tmp/private-test"
                 with patch.object(fixture_probe.time, "monotonic", side_effect=[0, 4]):
                     with patch.object(fixture_probe.select, "select", return_value=([], [], [])):
-                        with self.assertRaisesRegex(RuntimeError, "did not report a bound port"):
-                            fixture_probe.mock_server()
+                        result = fixture_probe.mock_server()
+        self.assertEqual(result["first_failed_phase"], "bind")
+        self.assertFalse(result["request_ok"])
         process.kill.assert_called_once_with()
         process.wait.assert_called_with(timeout=3)
         process.stdout.close.assert_called_once_with()
@@ -303,9 +304,9 @@ class RestartTests(unittest.TestCase):
                 self.assertTrue(all(call.args[0][0] == "open" for call in run.call_args_list))
 
     def test_mock_ready_handoff_reads_coalesced_records(self):
-        chunks = [b"BIND_LOOKUP getfqdn\nBIND_LOOKUP gethostbyaddr\nREADY_PORT 43210\n"]
+        chunks = [b"BIND_LOOKUP getfqdn\nBIND_LOOKUP gethostbyaddr\nBIND_OK 43210\nREADY_PORT 43210\n"]
         self._assert_mock_ready_handoff(chunks)
-        self._assert_mock_ready_handoff([b"BIND_LOOKUP getfqdn\n", b"BIND_LOOKUP gethostbyaddr\nREADY_PORT 43210\n"])
+        self._assert_mock_ready_handoff([b"BIND_LOOKUP getfqdn\n", b"BIND_LOOKUP gethostbyaddr\nBIND_OK 43210\nREADY_PORT 43210\n"])
 
     def _assert_mock_ready_handoff(self, chunks):
         process = Mock()

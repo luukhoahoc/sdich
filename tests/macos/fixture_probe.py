@@ -67,12 +67,56 @@ def page_server():
     try:
         with loopback_open(f"http://127.0.0.1:{server.server_port}/") as response:
             ok = response.status == 200 and b"Sample page" in response.read()
-        return {"fixture": "page", "bind_lookups": lookups, "request_ok": ok}, server
+        return {
+            "fixture": "page",
+            "bind_lookups": lookups,
+            "bind_outcome": "bound",
+            "port": server.server_port,
+            "readiness_outcome": "ready",
+            "readiness_error": None,
+            "http_outcome": "ok" if ok else "failed",
+            "http_error": None if ok else "unexpected response",
+            "first_failed_phase": None if ok else "http",
+            "request_ok": ok,
+        }, server
     except BaseException:
         server.shutdown()
         server.server_close()
         thread.join(timeout=3)
         raise
+
+
+def mock_diagnostics(events, lookups):
+    result = {
+        "bind_outcome": "failed", "bind_error": "bind did not complete",
+        "readiness_outcome": "failed", "readiness_error": "port not reported",
+        "http_outcome": "not_attempted", "http_error": None, "request_ok": False,
+    }
+    for event in events:
+        if event.startswith("BIND_OK "):
+            value = event[8:]
+            if value.isascii() and value.isdecimal() and len(value) <= 5 and 1 <= int(value) <= 65535:
+                result.update(bind_outcome="bound", bind_error=None, port=int(value))
+            else:
+                result.update(bind_outcome="failed", bind_error="invalid bound port")
+        elif event.startswith("BIND_FAILED "):
+            result.update(bind_outcome="failed", bind_error=event[12:])
+        elif event.startswith("READY_PORT "):
+            if result["bind_outcome"] == "bound" and event[11:] == str(result["port"]):
+                result.update(readiness_outcome="ready", readiness_error=None)
+            else:
+                result["readiness_error"] = "ready port does not match successful bind"
+            break
+    if result["bind_outcome"] == "failed":
+        result["first_failed_phase"] = "bind"
+    elif result["readiness_outcome"] == "failed":
+        result["first_failed_phase"] = "readiness"
+    elif result["http_outcome"] != "ok":
+        result["first_failed_phase"] = "http"
+    else:
+        result["first_failed_phase"] = None
+    result["bind_lookups"] = lookups
+    return result
 
 
 def mock_server():
@@ -88,8 +132,18 @@ script, work = sys.argv[1:]
 original = http.server.ThreadingHTTPServer
 class ReadyServer(original):
     def __init__(self, address, handler):
-        super().__init__((address[0], 0), handler)
+        print("BIND_START", flush=True)
+        try:
+            super().__init__((address[0], 0), handler)
+        except OSError as error:
+            print("BIND_FAILED " + type(error).__name__, flush=True)
+            raise
+        print("BIND_OK " + str(self.server_port), flush=True)
+
+    def serve_forever(self, poll_interval=0.5):
         print("READY_PORT " + str(self.server_port), flush=True)
+        return super().serve_forever(poll_interval)
+
 http.server.ThreadingHTTPServer = ReadyServer
 sys.argv = [script, "0", work]
 runpy.run_path(script, run_name="__main__")
@@ -102,10 +156,10 @@ runpy.run_path(script, run_name="__main__")
             bufsize=1,
         )
         lookups = []
+        events = []
         pending = bytearray()
         try:
             deadline = time.monotonic() + 3
-            port = None
             fd = process.stdout.fileno()
             while time.monotonic() < deadline:
                 ready, _, _ = select.select([fd], [], [], max(0, deadline - time.monotonic()))
@@ -121,25 +175,40 @@ runpy.run_path(script, run_name="__main__")
                     line = raw_line.decode("utf-8", errors="replace")
                     if line.startswith("BIND_LOOKUP "):
                         lookups.append(line.removeprefix("BIND_LOOKUP ").strip())
+                    elif line.startswith(("BIND_START", "BIND_OK ", "BIND_FAILED ")):
+                        events.append(line)
                     elif line.startswith("READY_PORT "):
-                        port = int(line.removeprefix("READY_PORT "))
+                        events.append(line)
                         break
-                if port is not None:
+                if events and events[-1].startswith("READY_PORT "):
                     break
                 if process.poll() is not None:
                     break
-            if port is None:
-                names = ", ".join(lookups) if lookups else "none"
-                raise RuntimeError(f"translation mock did not report a bound port; bind lookups: {names}")
+            diagnostics = mock_diagnostics(events, lookups)
+            diagnostics["fixture"] = "mock"
+            if diagnostics["readiness_outcome"] != "ready":
+                if diagnostics["readiness_error"] == "port not reported":
+                    diagnostics["readiness_error"] = (
+                        f"translation mock exited ({process.returncode}) before readiness"
+                        if process.poll() is not None
+                        else "translation mock did not report readiness before 3s deadline"
+                    )
+                return diagnostics
+            port = diagnostics["port"]
             request = urllib.request.Request(
                 f"http://127.0.0.1:{port}/v1/chat/completions",
                 data=REQUEST,
                 headers={"Content-Type": "application/json"},
             )
-            with loopback_open(request.full_url, data=request.data) as response:
-                result = json.load(response)
-            ok = result["choices"][0]["message"]["content"] == "[dịch] fixture"
-            return {"fixture": "mock", "bind_lookups": lookups, "request_ok": ok}
+            try:
+                with loopback_open(request.full_url, data=request.data) as response:
+                    result = json.load(response)
+                ok = result["choices"][0]["message"]["content"] == "[dịch] fixture"
+                diagnostics.update(http_outcome="ok" if ok else "failed", http_error=None if ok else "unexpected response", request_ok=ok)
+            except Exception as error:
+                diagnostics.update(http_outcome="failed", http_error=type(error).__name__, request_ok=False)
+            diagnostics["first_failed_phase"] = None if diagnostics["http_outcome"] == "ok" else "http"
+            return diagnostics
         finally:
             if process.poll() is None:
                 process.terminate()

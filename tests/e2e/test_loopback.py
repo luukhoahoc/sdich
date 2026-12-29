@@ -2,6 +2,7 @@
 
 import json
 import os
+import importlib.util
 import pathlib
 import socket
 import subprocess
@@ -9,6 +10,9 @@ import sys
 import unittest
 
 PROBE = pathlib.Path(__file__).resolve().parents[1] / "macos" / "fixture_probe.py"
+SPEC = importlib.util.spec_from_file_location("fixture_probe", PROBE)
+fixture_probe = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(fixture_probe)
 
 
 class LoopbackProbeTests(unittest.TestCase):
@@ -32,6 +36,37 @@ class LoopbackProbeTests(unittest.TestCase):
                 for record in records:
                     self.assertTrue(record["request_ok"])
                     self.assertTrue(record["bind_lookups"])
+                    self.assertEqual(record["bind_outcome"], "bound")
+                    self.assertGreater(record["port"], 0)
+                    self.assertEqual(record["readiness_outcome"], "ready")
+                    self.assertEqual(record["http_outcome"], "ok")
+
+    def test_mock_diagnostics_attribute_first_failed_phase(self):
+        result = fixture_probe.mock_diagnostics(["BIND_OK 4321", "READY_PORT 4321"], [])
+        self.assertEqual(result["bind_outcome"], "bound")
+        self.assertEqual(result["port"], 4321)
+        self.assertEqual(result["readiness_outcome"], "ready")
+        self.assertEqual(result["http_outcome"], "not_attempted")
+        self.assertEqual(result["first_failed_phase"], "http")
+
+        result = fixture_probe.mock_diagnostics(["BIND_FAILED OSError"], ["getfqdn"])
+        self.assertEqual(result["bind_error"], "OSError")
+        self.assertEqual(result["readiness_outcome"], "failed")
+        self.assertEqual(result["first_failed_phase"], "bind")
+        self.assertEqual(result["bind_lookups"], ["getfqdn"])
+
+    def test_mock_rejects_ready_without_a_matching_bind(self):
+        for bind, ready, phase in (
+            ([], "4321", "bind"),
+            (["BIND_OK 65536"], "65536", "bind"),
+            (["BIND_OK 4321"], "4322", "readiness"),
+            (["BIND_OK 4321"], "invalid", "readiness"),
+        ):
+            with self.subTest(bind=bind, ready=ready):
+                result = fixture_probe.mock_diagnostics([*bind, f"READY_PORT {ready}"], [])
+                self.assertEqual(result["first_failed_phase"], phase)
+                self.assertEqual(result["readiness_outcome"], "failed")
+                self.assertEqual(result["http_outcome"], "not_attempted")
 
     def test_lookup_trace_matches_python_loopback_reverse_lookup(self):
         expected = []
