@@ -57,5 +57,11 @@ class LoopbackProbeTests(unittest.TestCase):
         self.assertEqual(record["bind_lookups"], ["getfqdn", "gethostbyaddr"])
 
 
+    def test_mock_ready_handoff_uses_bound_ephemeral_port(self):
+        result = self.run_probe("mock")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        record = json.loads(result.stdout)
+        self.assertEqual(record["fixture"], "mock")
+        self.assertTrue(record["request_ok"])
 if __name__ == "__main__":
     unittest.main()

@@ -7,7 +7,9 @@ Only loopback sockets are used; output contains lookup function names and fixtur
 
 import http.server
 import json
+import os
 import pathlib
+import select
 import socket
 import subprocess
 import sys
@@ -73,64 +75,81 @@ def page_server():
         raise
 
 
-def reserve_mock_port():
-    reservation = socket.socket()
-    reservation.bind(("127.0.0.1", 0))
-    return reservation, reservation.getsockname()[1]
-
-
 def mock_server():
     with tempfile.TemporaryDirectory() as work:
-        reservation, port = reserve_mock_port()
-        wrapper = """import runpy, socket, sys
+        wrapper = """import http.server, runpy, socket, sys
 for name in ("getfqdn", "gethostbyaddr"):
     original = getattr(socket, name)
     def record(*args, _name=name, _original=original, **kwargs):
         print("BIND_LOOKUP " + _name, flush=True)
         return _original(*args, **kwargs)
     setattr(socket, name, record)
-script, port, work = sys.argv[1:]
-sys.argv = [script, port, work]
+script, work = sys.argv[1:]
+original = http.server.ThreadingHTTPServer
+class ReadyServer(original):
+    def __init__(self, address, handler):
+        super().__init__((address[0], 0), handler)
+        print("READY_PORT " + str(self.server_port), flush=True)
+http.server.ThreadingHTTPServer = ReadyServer
+sys.argv = [script, "0", work]
 runpy.run_path(script, run_name="__main__")
 """
-        reservation.close()
         process = subprocess.Popen(
-            [sys.executable, "-c", wrapper, str(MOCK), str(port), work],
+            [sys.executable, "-c", wrapper, str(MOCK), work],
             stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
             text=True,
+            bufsize=1,
         )
-        reservation.close()
+        lookups = []
+        pending = bytearray()
         try:
             deadline = time.monotonic() + 3
-            while True:
-                request = urllib.request.Request(
-                    f"http://127.0.0.1:{port}/v1/chat/completions",
-                    data=REQUEST,
-                    headers={"Content-Type": "application/json"},
-                )
-                try:
-                    with loopback_open(request.full_url, data=request.data) as response:
-                        result = json.load(response)
+            port = None
+            fd = process.stdout.fileno()
+            while time.monotonic() < deadline:
+                ready, _, _ = select.select([fd], [], [], max(0, deadline - time.monotonic()))
+                if not ready:
                     break
-                except OSError:
-                    if process.poll() is not None or time.monotonic() >= deadline:
-                        _, stderr = process.communicate(timeout=3)
-                        raise RuntimeError(f"translation mock exited before responding: {stderr}")
-                    time.sleep(0.02)
+                chunk = os.read(fd, 4096)
+                if not chunk:
+                    break
+                pending.extend(chunk)
+                while b"\n" in pending:
+                    raw_line, _, remainder = pending.partition(b"\n")
+                    pending[:] = remainder
+                    line = raw_line.decode("utf-8", errors="replace")
+                    if line.startswith("BIND_LOOKUP "):
+                        lookups.append(line.removeprefix("BIND_LOOKUP ").strip())
+                    elif line.startswith("READY_PORT "):
+                        port = int(line.removeprefix("READY_PORT "))
+                        break
+                if port is not None:
+                    break
+                if process.poll() is not None:
+                    break
+            if port is None:
+                names = ", ".join(lookups) if lookups else "none"
+                raise RuntimeError(f"translation mock did not report a bound port; bind lookups: {names}")
+            request = urllib.request.Request(
+                f"http://127.0.0.1:{port}/v1/chat/completions",
+                data=REQUEST,
+                headers={"Content-Type": "application/json"},
+            )
+            with loopback_open(request.full_url, data=request.data) as response:
+                result = json.load(response)
             ok = result["choices"][0]["message"]["content"] == "[dịch] fixture"
-            process.terminate()
-            stdout, _ = process.communicate(timeout=3)
-            lookups = [line.removeprefix("BIND_LOOKUP ") for line in stdout.splitlines() if line.startswith("BIND_LOOKUP ")]
             return {"fixture": "mock", "bind_lookups": lookups, "request_ok": ok}
         finally:
             if process.poll() is None:
                 process.terminate()
+            try:
+                process.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                process.kill()
                 process.wait(timeout=3)
             if process.stdout:
                 process.stdout.close()
-            if process.stderr:
-                process.stderr.close()
 
 
 def main(selection):

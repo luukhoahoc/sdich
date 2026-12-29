@@ -36,9 +36,10 @@ height:100vh;font:24px/32px monospace;border:0;padding:40px;resize:none"></texta
 const t = document.getElementById("t"), text = "SAMPLE"; let blurs = 0, enters = 0;
 t.value = text;
 const draw = document.createElement("canvas").getContext("2d"); draw.font = "24px monospace";
+const fixture = new URLSearchParams(location.search).get("fixture") || "";
 const report = () => {
   const left = screenX + (outerWidth - innerWidth) / 2 + 40, top = screenY + outerHeight - innerHeight + 56;
-  fetch("/report", {method: "POST", body: JSON.stringify({value: t.value, blurs, enters, left, top,
+  fetch("/report?fixture=" + encodeURIComponent(fixture), {method: "POST", body: JSON.stringify({value: t.value, blurs, enters, left, top,
     right: left + draw.measureText(text).width, focused: document.hasFocus(),
     selected: t.value.slice(t.selectionStart, t.selectionEnd)})});
 };
@@ -49,15 +50,16 @@ setInterval(report, 200);
 PASSWORD = """<!doctype html><meta charset="utf-8"><title>sdich-test</title>
 <body style="margin:0"><input id="t" type="password" value="not-a-real-password"
 style="width:100vw;height:100vh;font-size:24px"><script>
-const t = document.getElementById("t");
-setInterval(() => fetch("/report", {method: "POST", body: JSON.stringify({password: true,
-  left: screenX + 200, top: screenY + outerHeight - innerHeight + 200})}), 200);
+const t = document.getElementById("t"), fixture = new URLSearchParams(location.search).get("fixture") || "";
+setInterval(() => fetch("/report?fixture=" + encodeURIComponent(fixture), {method: "POST", body: JSON.stringify({password: true,
+  focused: document.hasFocus(), left: screenX + 200, top: screenY + outerHeight - innerHeight + 200})}), 200);
 t.onmouseup = () => setTimeout(() => t.select(), 0);
 </script>"""
 
 report = {}
 failed = []
 readiness_failed = False
+active_fixture = ""
 
 
 
@@ -71,8 +73,13 @@ class Pages(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
-        report.clear()
-        report.update(json.loads(self.rfile.read(int(self.headers["content-length"]))))
+        from urllib.parse import parse_qs, urlsplit
+        fixture = parse_qs(urlsplit(self.path).query).get("fixture", [""])[0]
+        state = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        if fixture == active_fixture:
+            report.clear()
+            report.update(state)
+            report["fixture"] = fixture
         self.send_response(204)
         self.end_headers()
 
@@ -221,9 +228,12 @@ def settings(**values):
 
 class Browser:
     def __init__(self, name, path="page"):
+        global active_fixture
         self.name = name
+        self.fixture = f"{name}-{path}"
+        active_fixture = self.fixture
         report.clear()
-        url = f"http://127.0.0.1:{PAGES}/{path}"
+        url = f"http://127.0.0.1:{PAGES}/{path}?fixture={self.fixture}"
         if name == "chrome":
             command = ["open", "-n", "-a", BROWSERS[name], "--args", f"--user-data-dir={work}/{name}-{path}"]
             command += ["--no-first-run", "--no-default-browser-check", "--use-mock-keychain", f"--app={url}"]
@@ -231,19 +241,24 @@ class Browser:
             command = ["open", "-a", BROWSERS[name], url]
         subprocess.run(command, check=True)
         # The first start of an app on a fresh Mac can take more than a minute.
-        if not until(120, lambda: "left" in report):
+        if not until(120, lambda: report.get("fixture") == self.fixture and "left" in report):
             raise RuntimeError(f"{name} did not open the page")
         time.sleep(3)
+        own_report = report.copy()
         if path == "password":
-            visible = report.get("password") is True and "left" in report and "top" in report
+            visible = own_report.get("password") is True and "left" in own_report and "top" in own_report
         else:
-            visible = report.get("value") == TEXT and report.get("focused") is True
+            visible = own_report.get("value") == TEXT and "left" in own_report and "top" in own_report
         if not visible:
-            raise RuntimeError("visible sample fixture is not ready or focused")
-        click(report["left"] + 100, report["top"] + 200)
+            raise RuntimeError(f"BLOCKED: {name} {path} fixture not visible (browser may be showing a system dialog)")
+        subprocess.run(["open", "-a", BROWSERS[name]], check=True)
+        if not until(10, lambda: report.get("fixture") == self.fixture and report.get("focused") is True):
+            raise RuntimeError(f"BLOCKED: {name} {path} fixture did not focus after activation")
         time.sleep(0.7)
 
     def select(self):
+        if report.get("fixture") != self.fixture or report.get("focused") is not True:
+            raise RuntimeError(f"BLOCKED: {self.name} {self.fixture} is not focused before drag")
         drag(report["right"] + 8, report["left"] - 6, report["top"])
 
     def close(self):

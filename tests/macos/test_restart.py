@@ -14,6 +14,7 @@ with tempfile.TemporaryDirectory() as temporary_directory:
         app = importlib.import_module("app")
 
 import restart
+import fixture_probe
 from restart import RestartFailure, run_restart_cycles, wait_for_daemon
 
 
@@ -243,6 +244,86 @@ class RestartTests(unittest.TestCase):
         self.assertEqual(result, 1)
         self.assertIn("GUI setup or startup", app.failed)
         self.assertIn("cleanup", app.failed)
+
+
+    def test_mock_failure_reaps_process(self):
+        process = Mock()
+        process.poll.return_value = None
+        process.stdout = Mock()
+        process.stdout.fileno.return_value = 9
+        process.stdout.close = Mock()
+        process.wait.side_effect = [subprocess.TimeoutExpired("mock", 3), 0]
+        process.kill = Mock()
+        with patch.object(fixture_probe.subprocess, "Popen", return_value=process):
+            with patch.object(fixture_probe.tempfile, "TemporaryDirectory") as temporary:
+                temporary.return_value.__enter__.return_value = "/tmp/private-test"
+                with patch.object(fixture_probe.time, "monotonic", side_effect=[0, 4]):
+                    with patch.object(fixture_probe.select, "select", return_value=([], [], [])):
+                        with self.assertRaisesRegex(RuntimeError, "did not report a bound port"):
+                            fixture_probe.mock_server()
+        process.kill.assert_called_once_with()
+        process.wait.assert_called_with(timeout=3)
+        process.stdout.close.assert_called_once_with()
+
+    def test_fixture_reports_do_not_share_other_tabs(self):
+        app.report.clear()
+        app.active_fixture = "chrome-page"
+        handler = app.Pages.__new__(app.Pages)
+        handler.path = "/report?fixture=safari-page"
+        stale = b'{"value":"stale","focused":false}'
+        handler.headers = {"content-length": str(len(stale))}
+        handler.rfile = Mock()
+        handler.rfile.read.return_value = stale
+        handler.send_response = Mock()
+        handler.end_headers = Mock()
+        handler.do_POST()
+        self.assertEqual(app.report, {})
+        handler.path = "/report?fixture=chrome-page"
+        current = b'{"value":"current","focused":true}'
+        handler.headers = {"content-length": str(len(current))}
+        handler.rfile.read.return_value = current
+        handler.do_POST()
+        self.assertEqual(app.report, {"value": "current", "focused": True, "fixture": "chrome-page"})
+
+    def test_password_fixture_reports_focus_without_password_value(self):
+        for path, focused in (("password", True), ("password", False)):
+            app.report.clear()
+            with patch.object(app.subprocess, "run") as run, \
+                 patch.object(app, "click"), patch.object(app.time, "sleep"), \
+                 patch.object(app, "until", side_effect=lambda _seconds, predicate: (app.report.update({"fixture": "chrome-password", "password": True, "focused": focused, "left": 1, "top": 2}) or predicate())):
+                if focused:
+                    browser = app.Browser("chrome", path)
+                    self.assertEqual(browser.fixture, "chrome-password")
+                    self.assertNotIn("value", app.report)
+                    self.assertEqual(run.call_count, 2)
+                else:
+                    with self.assertRaisesRegex(RuntimeError, "BLOCKED:.*did not focus"):
+                        app.Browser("chrome", path)
+                    self.assertEqual(run.call_count, 2)
+                self.assertTrue(all(call.args[0][0] == "open" for call in run.call_args_list))
+
+    def test_mock_ready_handoff_reads_coalesced_records(self):
+        chunks = [b"BIND_LOOKUP getfqdn\nBIND_LOOKUP gethostbyaddr\nREADY_PORT 43210\n"]
+        self._assert_mock_ready_handoff(chunks)
+        self._assert_mock_ready_handoff([b"BIND_LOOKUP getfqdn\n", b"BIND_LOOKUP gethostbyaddr\nREADY_PORT 43210\n"])
+
+    def _assert_mock_ready_handoff(self, chunks):
+        process = Mock()
+        process.stdout.fileno.return_value = 17
+        process.poll.return_value = None
+        with patch.object(fixture_probe.tempfile, "TemporaryDirectory") as temporary, \
+             patch.object(fixture_probe.subprocess, "Popen", return_value=process), \
+             patch.object(fixture_probe.select, "select", side_effect=[([17], [], []) for _ in chunks]), \
+             patch.object(fixture_probe.os, "read", side_effect=chunks), \
+             patch.object(fixture_probe, "loopback_open") as open_url:
+            temporary.return_value.__enter__.return_value = "/tmp/private-test"
+            response = Mock()
+            open_url.return_value.__enter__.return_value = response
+            with patch.object(fixture_probe.json, "load", return_value={"choices": [{"message": {"content": "[dịch] fixture"}}]}):
+                result = fixture_probe.mock_server()
+        self.assertEqual(result["bind_lookups"], ["getfqdn", "gethostbyaddr"])
+        self.assertTrue(result["request_ok"])
+        self.assertEqual(open_url.call_count, 1)
 
 
 if __name__ == "__main__":
