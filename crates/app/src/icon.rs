@@ -12,6 +12,8 @@ use crate::hotkeys::Hotkeys;
 use crate::style;
 use crate::text::tr;
 
+/// The name of the icons in the compositor.
+pub const NAMESPACE: &str = "sdich-icon";
 /// Space between the two icons.
 const GAP: f32 = 4.0;
 /// How long the pointer rests on an icon before its name shows.

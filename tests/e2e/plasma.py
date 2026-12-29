@@ -119,8 +119,8 @@ def bus(*words):
     return done.stdout.strip() or done.stderr.strip()
 
 
-def effect():
-    return bus("org.kde.KWin", "/Effects", "org.kde.kwin.Effects", "isEffectLoaded", "s", "sdich") == "b true"
+def effect(name="sdich"):
+    return bus("org.kde.KWin", "/Effects", "org.kde.kwin.Effects", "isEffectLoaded", "s", name) == "b true"
 
 
 asked = 0
@@ -478,6 +478,55 @@ def icons():
     got = select_all()
     check("the field has the translation", got == f"[dịch] {text}", got)
     ok("AC-4 the second icon replaces the selection")
+
+    # Selected by another program, so a click in the editor leaves the selection as it is.
+    beside = field["x"] + 60, field["y"] + field["h"] - 90
+    watched = lambda: effect("sdich-icon")
+
+    def offer(text):
+        keys.move(900, 560)
+        copy(text, "-p")
+        check("the icons show", until(3, surfaces))
+        check("KWin watches the clicks", until(2, watched))
+
+    for button in [0x110, 0x111]:
+        offer(f"Kept after button {button}.")
+        keys.click(*beside, button)
+        check("a click outside closes them", until(1, lambda: not surfaces()), surfaces())
+        check("KWin watches no more", until(2, lambda: not watched()))
+        check("the selection is as before", primary() == f"Kept after button {button}.", primary())
+        time.sleep(1)
+        check("they stay away", not surfaces(), surfaces())
+    # The menu of the right click. In the editor itself Escape would close the window.
+    keys.keys(ESCAPE)
+    ok("AC-4 a click outside closes the icons, also when the selection stays")
+
+    keys.keys(SUPER, SHIFT, D)
+    done()
+    click(surface(), -50, 22)
+    check("it is pinned", until(2, lambda: popup("pinned")), popup())
+    keys.move(200, 100)
+    copy("Icons beside a pinned popup.", "-p")
+    check("both are there", until(3, lambda: len(surfaces()) == 2 and watched()), surfaces())
+    keys.click(*beside)
+    check("only the icons close", until(1, lambda: [w["w"] for w in surfaces()] == [420]), surfaces())
+    check("the popup is still pinned", popup("pinned"), popup())
+    ok("AC-4 the same click leaves a pinned popup open")
+    close()
+
+    text = "một câu chậm"
+    close(one)
+    one = editor("one", text)
+    (work / "delay").write_text("2")
+    check("the icons show", until(3, lambda: surfaces() and watched()))
+    click(surface(), -15, 15)
+    check("nobody watches a busy icon", until(1, lambda: not watched()))
+    keys.click(field["x"] + 300, field["y"] + 10)
+    time.sleep(0.5)
+    check("a busy icon stays", len(surfaces()) == 1, surfaces())
+    check("and replaces", until(6, lambda: popup("replaced")), popup())
+    (work / "delay").write_text("0")
+    ok("AC-4 a click outside does not stop a replacement")
     close(one)
 
 

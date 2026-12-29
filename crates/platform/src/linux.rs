@@ -69,7 +69,7 @@ impl Desktop {
             Self::Hyprland(hyprland) => hyprland
                 .watch_clicks_outside(namespace, clicked)
                 .map(ClickWatch::Hyprland),
-            Self::Plasma(plasma) => Ok(ClickWatch::Plasma(plasma.watch_clicks_outside())),
+            Self::Plasma(plasma) => Ok(ClickWatch::Plasma(plasma.watch_clicks_outside(namespace))),
         }
     }
 

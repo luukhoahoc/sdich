@@ -139,8 +139,8 @@ same as on Hyprland, except that **Super Shift D** reads a selection, because KD
 Super D. When another program has one of the keys, it keeps it, and sdich tells you to pick another one in
 the settings. After drawing a screen region, press Enter.
 
-While a popup is open, sdich loads a small KWin effect that closes it on a click outside. It is in
-`~/.local/share/kwin/effects/sdich`.
+While a popup or the icons are open, sdich loads a small KWin effect that closes them on a click
+outside. The two effects are `sdich` and `sdich-icon` in `~/.local/share/kwin/effects`.
 
 ### Ready-made
 
