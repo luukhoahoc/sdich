@@ -16,6 +16,8 @@ import tempfile
 import threading
 import time
 
+from restart import RestartFailure, run_restart_cycles, wait_for_daemon
+
 app = pathlib.Path(sys.argv[1]).resolve()
 results = pathlib.Path(sys.argv[2]).resolve()
 results.mkdir(parents=True, exist_ok=True)
@@ -34,9 +36,10 @@ height:100vh;font:24px/32px monospace;border:0;padding:40px;resize:none"></texta
 const t = document.getElementById("t"), text = "SAMPLE"; let blurs = 0, enters = 0;
 t.value = text;
 const draw = document.createElement("canvas").getContext("2d"); draw.font = "24px monospace";
+const fixture = new URLSearchParams(location.search).get("fixture") || "";
 const report = () => {
   const left = screenX + (outerWidth - innerWidth) / 2 + 40, top = screenY + outerHeight - innerHeight + 56;
-  fetch("/report", {method: "POST", body: JSON.stringify({value: t.value, blurs, enters, left, top,
+  fetch("/report?fixture=" + encodeURIComponent(fixture), {method: "POST", body: JSON.stringify({value: t.value, blurs, enters, left, top,
     right: left + draw.measureText(text).width, focused: document.hasFocus(),
     selected: t.value.slice(t.selectionStart, t.selectionEnd)})});
 };
@@ -47,14 +50,17 @@ setInterval(report, 200);
 PASSWORD = """<!doctype html><meta charset="utf-8"><title>sdich-test</title>
 <body style="margin:0"><input id="t" type="password" value="not-a-real-password"
 style="width:100vw;height:100vh;font-size:24px"><script>
-const t = document.getElementById("t");
-setInterval(() => fetch("/report", {method: "POST", body: JSON.stringify({password: true,
-  left: screenX + 200, top: screenY + outerHeight - innerHeight + 200})}), 200);
+const t = document.getElementById("t"), fixture = new URLSearchParams(location.search).get("fixture") || "";
+setInterval(() => fetch("/report?fixture=" + encodeURIComponent(fixture), {method: "POST", body: JSON.stringify({password: true,
+  focused: document.hasFocus(), left: screenX + 200, top: screenY + outerHeight - innerHeight + 200})}), 200);
 t.onmouseup = () => setTimeout(() => t.select(), 0);
 </script>"""
 
 report = {}
 failed = []
+readiness_failed = False
+active_fixture = ""
+
 
 
 class Pages(http.server.BaseHTTPRequestHandler):
@@ -67,8 +73,13 @@ class Pages(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
-        report.clear()
-        report.update(json.loads(self.rfile.read(int(self.headers["content-length"]))))
+        from urllib.parse import parse_qs, urlsplit
+        fixture = parse_qs(urlsplit(self.path).query).get("fixture", [""])[0]
+        state = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        if fixture == active_fixture:
+            report.clear()
+            report.update(state)
+            report["fixture"] = fixture
         self.send_response(204)
         self.end_headers()
 
@@ -217,9 +228,12 @@ def settings(**values):
 
 class Browser:
     def __init__(self, name, path="page"):
+        global active_fixture
         self.name = name
+        self.fixture = f"{name}-{path}"
+        active_fixture = self.fixture
         report.clear()
-        url = f"http://127.0.0.1:{PAGES}/{path}"
+        url = f"http://127.0.0.1:{PAGES}/{path}?fixture={self.fixture}"
         if name == "chrome":
             command = ["open", "-n", "-a", BROWSERS[name], "--args", f"--user-data-dir={work}/{name}-{path}"]
             command += ["--no-first-run", "--no-default-browser-check", "--use-mock-keychain", f"--app={url}"]
@@ -227,14 +241,24 @@ class Browser:
             command = ["open", "-a", BROWSERS[name], url]
         subprocess.run(command, check=True)
         # The first start of an app on a fresh Mac can take more than a minute.
-        if not until(120, lambda: "left" in report):
-            picture(f"{name}-not-open")
+        if not until(120, lambda: report.get("fixture") == self.fixture and "left" in report):
             raise RuntimeError(f"{name} did not open the page")
         time.sleep(3)
-        click(report["left"] + 100, report["top"] + 200)
+        own_report = report.copy()
+        if path == "password":
+            visible = own_report.get("password") is True and "left" in own_report and "top" in own_report
+        else:
+            visible = own_report.get("value") == TEXT and "left" in own_report and "top" in own_report
+        if not visible:
+            raise RuntimeError(f"BLOCKED: {name} {path} fixture not visible (browser may be showing a system dialog)")
+        subprocess.run(["open", "-a", BROWSERS[name]], check=True)
+        if not until(10, lambda: report.get("fixture") == self.fixture and report.get("focused") is True):
+            raise RuntimeError(f"BLOCKED: {name} {path} fixture did not focus after activation")
         time.sleep(0.7)
 
     def select(self):
+        if report.get("fixture") != self.fixture or report.get("focused") is not True:
+            raise RuntimeError(f"BLOCKED: {self.name} {self.fixture} is not focused before drag")
         drag(report["right"] + 8, report["left"] - 6, report["top"])
 
     def close(self):
@@ -344,20 +368,79 @@ def text_edit():
         subprocess.run(["pkill", "-9", "-x", "TextEdit"])
 
 
+def launch_daemon():
+    log = open(results / "daemon.txt", "a")
+    try:
+        return subprocess.Popen([programs / "sdich-daemon", "--background"], env=environment,
+                                stdout=log, stderr=log)
+    finally:
+        log.close()
+
+
+def status_command():
+    return [programs / "sdich", "status", "--json"]
+
+
 def start():
     global daemon
-    log = open(results / "daemon.txt", "a")
-    daemon = subprocess.Popen([programs / "sdich-daemon", "--background"], env=environment, stdout=log, stderr=log)
-    until(10, lambda: subprocess.run([programs / "sdich", "status"], env=environment, capture_output=True).returncode == 0)
+    daemon = launch_daemon()
+    try:
+        wait_for_daemon(daemon, status_command(), environment)
+    except Exception:
+        stop_owned_daemon(daemon)
+        raise
+
+def stop_owned_daemon(process):
+    if process is None or process.poll() is not None:
+        return
+    process.kill()
+    process.wait()
+
+
+def cleanup(owned_daemon, mock_process, page_server, page_thread_started=True):
+    cleanup_errors = []
+    if owned_daemon is not None and owned_daemon.poll() is None:
+        try:
+            quit_verified(owned_daemon.pid)
+            owned_daemon.wait(timeout=10)
+        except Exception as error:
+            cleanup_errors.append(f"daemon quit: {error}")
+            try:
+                stop_owned_daemon(owned_daemon)
+            except Exception as stop_error:
+                cleanup_errors.append(f"daemon stop: {stop_error}")
+    try:
+        if mock_process is not None:
+            mock_process.kill()
+            mock_process.wait()
+    except Exception as error:
+        cleanup_errors.append(f"mock stop: {error}")
+    if page_server is not None:
+        if page_thread_started:
+            try:
+                page_server.shutdown()
+            except Exception as error:
+                cleanup_errors.append(f"page server shutdown: {error}")
+        try:
+            page_server.server_close()
+        except Exception as error:
+            cleanup_errors.append(f"page server close: {error}")
+    return cleanup_errors
+
 
 
 def own_windows():
+    global readiness_failed
     print("== the window", flush=True)
     for appearance in ["light", "dark"]:
         sdich("quit")
         daemon.wait(10)
         settings(appearance=f'"{appearance}"')
-        start()
+        try:
+            start()
+        except Exception:
+            readiness_failed = True
+            raise
         for page in ["input", "providers", "settings"]:
             sdich(page)
             check(f"{appearance}: the {page} page opens", until(5, lambda: status()["window"]), status()["window"])
@@ -383,7 +466,6 @@ def lifecycle():
     sdich("quit")
     check("sdich quits", until(5, lambda: daemon.poll() is not None))
 
-
 def first_start():
     """Opened as an app, sdich has its own permissions, and it has none yet."""
     print("== the first start", flush=True)
@@ -397,29 +479,60 @@ def first_start():
         subprocess.run(["kill", str(pid)])
 
 
+def quit_verified(pid):
+    current = status()
+    if current.get("pid") != pid:
+        raise RestartFailure(f"refusing quit: expected pid={pid} reported={current.get('pid')}")
+    sdich("quit")
+
+
 def main():
-    subprocess.run(["swiftc", "-O", root / "tests/macos/windows.swift", "-o", work / "windows"], check=True)
-    pages = http.server.ThreadingHTTPServer(("127.0.0.1", PAGES), Pages)
-    threading.Thread(target=pages.serve_forever, daemon=True).start()
-    mock = subprocess.Popen([sys.executable, root / "tests" / "e2e" / "mock.py", str(PORT), str(work)])
+    global daemon
+    print("== independent restart cycles", flush=True)
     settings()
-    start()
     try:
+        cycles = run_restart_cycles(launch_daemon, status_command(), environment, quit_verified,
+                                    lambda appearance: settings(appearance=f'"{appearance}"'),
+                                    socket_state=lambda: "open" if pathlib.Path(environment["SDICH_SOCKET"]).exists()
+                                    else "closed",
+                                    record_cycle=lambda record: print(f"restart cycle: {record}", flush=True))
+    except RestartFailure as error:
+        check("independent restart cycles", False, str(error))
+        return 1
+    except Exception as error:
+        check("independent restart cycles", False, repr(error))
+        return 1
+
+    pages = None
+    page_thread_started = False
+    mock = None
+    try:
+        subprocess.run(["swiftc", "-O", root / "tests/macos/windows.swift", "-o", work / "windows"], check=True)
+        pages = http.server.ThreadingHTTPServer(("127.0.0.1", PAGES), Pages)
+        page_thread = threading.Thread(target=pages.serve_forever, daemon=True)
+        page_thread.start()
+        page_thread_started = True
+        mock = subprocess.Popen([sys.executable, root / "tests" / "e2e" / "mock.py", str(PORT), str(work)])
+        settings()
+        start()
         check("sdich starts", status()["pid"] == daemon.pid)
         parts = [lambda name=name: in_browser(name) for name in BROWSERS]
         parts += [lambda name=name: password(name) for name in BROWSERS]
         for part in [*parts, text_edit, own_windows, lifecycle, first_start]:
+            if readiness_failed:
+                break
             try:
                 part()
-            except Exception as error:  # The other parts still tell something.
+            except Exception as error:  # Preserve independent GUI evidence without capturing private screens.
                 check(getattr(part, "__name__", "part"), False, repr(error))
-                picture(f"error-{len(failed)}")
+    except Exception as error:
+        check("GUI setup or startup", False, repr(error))
     finally:
-        daemon.kill()
-        mock.kill()
-        pages.shutdown()
+        for cleanup_error in cleanup(daemon, mock, pages, page_thread_started):
+            check("cleanup", False, cleanup_error)
     print(f"{len(failed)} checks failed" if failed else "all checks passed")
     return 1 if failed else 0
 
 
-sys.exit(main())
+if __name__ == "__main__":
+    sys.exit(main())

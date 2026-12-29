@@ -18,6 +18,10 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check the macOS test harness on Linux
+        run: |
+          python3 -B -m unittest discover -s tests/macos -p test_restart.py
+          python3 -B -m unittest discover -s tests/e2e -p test_loopback.py
       - name: The tag fits the version
         if: github.ref_type == 'tag'
         run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
@@ -159,6 +163,7 @@ jobs:
           name: sdich-macos
           path: dist
       - name: Install sdich from the disk image
+        id: install
         run: |
           (cd dist && shasum -a 256 -c SHA256SUMS)
           hdiutil attach -nobrowse -mountpoint "$PWD/image" dist/sdich-macos.dmg
@@ -167,7 +172,14 @@ jobs:
           # Otherwise macOS asks on the screen whether to open an app from the internet.
           sudo xattr -dr com.apple.quarantine "/Applications/Google Chrome.app" || true
           sw_vers; uname -m
+      - name: Observe loopback lookups before the GUI test
+        timeout-minutes: 2
+        run: |
+          for mode in page mock both; do
+            python3 -B tests/macos/fixture_probe.py "$mode"
+          done
       - name: Use sdich like a person
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         timeout-minutes: 20
         run: |
           mkdir -p app
