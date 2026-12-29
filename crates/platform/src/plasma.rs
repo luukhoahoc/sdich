@@ -28,8 +28,10 @@ const RELEASE_TIME: Duration = Duration::from_secs(5);
 const ANSWER_LAG: Duration = Duration::from_millis(100);
 /// The object that KWin's scripts send their answer to.
 const ANSWERS: &str = "/org/sdich/Desktop";
-/// The name of the effect, and of its directory.
-const EFFECT: &str = "sdich";
+/// The effects for the popup and for the icons, named as their directories. Two, because a pinned popup
+/// stays when a click closes the icons.
+const EFFECTS: [&str; 2] = ["sdich", ICON_EFFECT];
+const ICON_EFFECT: &str = "sdich-icon";
 const EFFECT_ABOUT: &str = include_str!("plasma/effect/metadata.json");
 const EFFECT_CODE: &str = include_str!("plasma/effect/main.js");
 const ASK: &str = include_str!("plasma/ask.js");
@@ -57,15 +59,18 @@ impl Answers {
 pub struct Plasma {
     bus: Connection,
     waiting: Waiting,
-    clicks: mpsc::Sender<bool>,
+    clicks: mpsc::Sender<(&'static str, bool)>,
 }
 
-/// Lets a click outside close the popup until it is dropped.
-pub struct ClickWatch(mpsc::Sender<bool>);
+/// Lets a click outside close the popup or the icons until it is dropped.
+pub struct ClickWatch {
+    clicks: mpsc::Sender<(&'static str, bool)>,
+    effect: &'static str,
+}
 
 impl Drop for ClickWatch {
     fn drop(&mut self) {
-        let _ = self.0.send(false);
+        let _ = self.clicks.send((self.effect, false));
     }
 }
 
@@ -175,11 +180,15 @@ impl Plasma {
         Ok(parse_window(&self.ask()?))
     }
 
-    /// Closes the popup at the next click outside. KWin does it, and the click goes on to the window
-    /// under the pointer.
-    pub fn watch_clicks_outside(&self) -> ClickWatch {
-        let _ = self.clicks.send(true);
-        ClickWatch(self.clicks.clone())
+    /// Closes the layer `namespace` at the next click outside. KWin does it, and the click goes on to
+    /// the window under the pointer.
+    pub fn watch_clicks_outside(&self, namespace: &str) -> ClickWatch {
+        let effect = EFFECTS[usize::from(namespace == ICON_EFFECT)];
+        let _ = self.clicks.send((effect, true));
+        ClickWatch {
+            clicks: self.clicks.clone(),
+            effect,
+        }
     }
 
     /// False when the user still holds a modifier after some seconds.
@@ -208,50 +217,47 @@ where
     Ok(answer.body().deserialize()?)
 }
 
-/// Loads the effect while somebody watches for clicks.
-fn follow_clicks(bus: &Connection, wanted: &mpsc::Receiver<bool>) {
-    let effects = |method, answers: bool| {
-        let at = (KWIN, "/Effects");
-        const EFFECTS: &str = "org.kde.kwin.Effects";
-        if answers {
-            call::<_, bool>(bus, at, EFFECTS, method, &(EFFECT,)).map(drop)
-        } else {
-            call::<_, ()>(bus, at, EFFECTS, method, &(EFFECT,))
-        }
-    };
-    // One that a crashed sdich left would close a pinned popup.
-    let _ = effects("unloadEffect", false);
-    // Early, because KWin does not look for new effects in its first 20 seconds.
-    let _ = write_effect();
-    let mut watches = 0_u32;
-    for starts in wanted {
+/// Loads an effect while somebody watches for its clicks.
+fn follow_clicks(bus: &Connection, wanted: &mpsc::Receiver<(&'static str, bool)>) {
+    const AT: (&str, &str) = (KWIN, "/Effects");
+    const INTERFACE: &str = "org.kde.kwin.Effects";
+    let load = |effect: &str| call::<_, bool>(bus, AT, INTERFACE, "loadEffect", &(effect,));
+    let unload = |effect: &str| call::<_, ()>(bus, AT, INTERFACE, "unloadEffect", &(effect,));
+    for effect in EFFECTS {
+        // One that a crashed sdich left would close a pinned popup.
+        let _ = unload(effect);
+        // Early, because KWin does not look for new effects in its first 20 seconds.
+        let _ = write_effect(effect);
+    }
+    let mut watches: HashMap<&str, u32> = HashMap::new();
+    for (effect, starts) in wanted {
+        let watches = watches.entry(effect).or_default();
         if starts {
-            watches += 1;
-            if watches == 1 {
-                let _ = write_effect().and_then(|()| effects("loadEffect", true));
+            *watches += 1;
+            if *watches == 1 {
+                let _ = write_effect(effect).and_then(|()| load(effect));
             }
         } else {
-            watches = watches.saturating_sub(1);
-            if watches == 0 {
-                let _ = effects("unloadEffect", false);
+            *watches = watches.saturating_sub(1);
+            if *watches == 0 {
+                let _ = unload(effect);
             }
         }
     }
 }
 
 /// KWin loads effects only from its own directory.
-fn write_effect() -> Result<()> {
+fn write_effect(effect: &str) -> Result<()> {
     let data = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
         .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/share")))
         .context("HOME is not set")?;
-    let dir = data.join("kwin/effects").join(EFFECT);
+    let dir = data.join("kwin/effects").join(effect);
     std::fs::create_dir_all(dir.join("contents/code"))?;
-    for (name, text) in [
-        ("metadata.json", EFFECT_ABOUT),
-        ("contents/code/main.js", EFFECT_CODE),
-    ] {
+    let about = EFFECT_ABOUT.replace("\"sdich\"", &format!("\"{effect}\""));
+    let code = format!("const ICONS = {};\n{EFFECT_CODE}", effect == ICON_EFFECT);
+    for (name, text) in [("metadata.json", about), ("contents/code/main.js", code)] {
         let path = dir.join(name);
         if std::fs::read_to_string(&path).is_ok_and(|old| old == text) {
             continue;

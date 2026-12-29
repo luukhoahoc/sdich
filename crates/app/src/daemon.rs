@@ -60,6 +60,8 @@ struct OpenIcon {
     /// `None` when the app does not tell it. A click copies it then.
     text: Option<String>,
     scene: Scene,
+    /// Closes the icon on a click outside. `None` while it is busy, or when nobody reports clicks.
+    clicks: Option<ClickWatch>,
 }
 
 pub struct Daemon {
@@ -418,7 +420,7 @@ async fn offer_icon(
     let placement = place(scene.pointer, &scene.monitor, width, height as f32);
     let (window, view) = cx.update(|cx| {
         let surface = Surface {
-            name: "sdich-icon",
+            name: icon::NAMESPACE,
             placement,
             monitor: scene.monitor.clone(),
         };
@@ -430,6 +432,13 @@ async fn offer_icon(
     let window: AnyWindowHandle = window.await?.into();
     let shown = daemon.update(cx, |daemon, cx| {
         if is_current(daemon) {
+            // The app may keep its selection after a click, so a change of that is not enough. On
+            // Windows the watcher of the selection reports every click already.
+            let clicks = if cfg!(windows) {
+                None
+            } else {
+                daemon.close_on_click_outside(icon::NAMESPACE, window, cx)
+            };
             daemon.icon = Some(OpenIcon {
                 window,
                 view,
@@ -437,6 +446,7 @@ async fn offer_icon(
                 tip: None,
                 text,
                 scene,
+                clicks,
             });
             return true;
         }
@@ -534,7 +544,7 @@ async fn open_popup(
     };
     let window: AnyWindowHandle = window.await?.into();
     daemon.update(cx, |daemon, cx| {
-        let clicks = daemon.close_on_click_outside(window, cx);
+        let clicks = daemon.close_on_click_outside(popup::NAMESPACE, window, cx);
         daemon.popup = Some(OpenPopup {
             window,
             view,
@@ -692,7 +702,7 @@ impl Daemon {
             tray: Tray::start(requests),
         };
         this.follow_config(cx);
-        // KWin closes the popup itself on a click outside.
+        // KWin closes the popup and the icon itself on a click outside.
         let daemon = cx.weak_entity();
         cx.on_window_closed(move |cx, closed| {
             let daemon = daemon.clone();
@@ -702,6 +712,13 @@ impl Daemon {
                     let open = daemon.popup.as_ref();
                     if open.is_some_and(|popup| popup.window.window_id() == closed) {
                         daemon.close_popup(cx);
+                    }
+                    let open = daemon.icon.as_ref();
+                    // A busy one still replaces its text.
+                    if open.is_some_and(|icon| icon.window.window_id() == closed)
+                        && !daemon.icon_is_busy(cx)
+                    {
+                        daemon.close_icon(cx);
                     }
                 });
             });
@@ -892,7 +909,8 @@ impl Daemon {
     /// then says how it went.
     pub fn replace_from_icon(&mut self, cx: &mut Context<Self>) {
         self.hide_tip(cx);
-        let Some(icon) = &self.icon else { return };
+        let Some(icon) = &mut self.icon else { return };
+        icon.clicks = None;
         icon.view.update(cx, |icon, cx| {
             icon.start_work();
             cx.notify();
@@ -935,23 +953,29 @@ impl Daemon {
 
     fn close_on_click_outside(
         &self,
-        popup: AnyWindowHandle,
+        namespace: &'static str,
+        window: AnyWindowHandle,
         cx: &mut Context<Self>,
     ) -> Option<ClickWatch> {
         let (sender, clicks) = async_channel::unbounded();
         let watch = self
             .desktop
-            .watch_clicks_outside(popup::NAMESPACE, move || {
+            .watch_clicks_outside(namespace, move || {
                 let _ = sender.send_blocking(());
             })
             .ok()?;
-        // Ends when the popup closes, because the sender goes with its watch.
+        // Ends when the window closes, because the sender goes with its watch.
         cx.spawn(async move |daemon, cx| {
             while clicks.recv().await.is_ok() {
                 let _ = daemon.update(cx, |daemon, cx| {
                     let open = daemon.popup.as_ref();
-                    if open.is_some_and(|open| open.window == popup && !open.view.read(cx).pinned) {
+                    if open.is_some_and(|open| open.window == window && !open.view.read(cx).pinned)
+                    {
                         daemon.close_popup(cx);
+                    }
+                    let open = daemon.icon.as_ref();
+                    if open.is_some_and(|open| open.window == window && !open.view.read(cx).busy) {
+                        daemon.close_icon(cx);
                     }
                 });
             }
@@ -966,7 +990,7 @@ impl Daemon {
         let clicks = if popup.view.read(cx).pinned {
             None
         } else {
-            self.close_on_click_outside(popup.window, cx)
+            self.close_on_click_outside(popup::NAMESPACE, popup.window, cx)
         };
         if let Some(popup) = &mut self.popup {
             popup.clicks = clicks;

@@ -40,19 +40,23 @@ end"#;
 const CLICK_OUTSIDE: &str = "sdich-click-outside";
 
 /// Reports clicks outside the layer `namespace`. The clicks still reach the window under the
-/// pointer, and a held modifier key makes no difference. A new call takes the place of an old one.
+/// pointer, and a held modifier key makes no difference. A new call takes the place of an old one for
+/// the same layer.
 ///
 /// The binds of a daemon that crashed remove themselves at the next click, because there is no such
 /// layer then. A timer does it, so no bind is removed while it runs. A layer that is still opening
 /// is also missing, so the first seconds do not count.
 fn bind_clicks(namespace: &str, id: &str) -> String {
-    let unbind = unbind_clicks(id);
+    let unbind = unbind_clicks(namespace, id);
     format!(
-        r#"if sdich_clicks then for _, bind in ipairs(sdich_clicks.binds) do bind:remove() end end
-sdich_clicks = {{ id = "{id}", binds = {{}} }}
+        r#"sdich_watches = sdich_watches or {{}}
+local old = sdich_watches["{namespace}"]
+if old then for _, bind in ipairs(old.binds) do bind:remove() end end
+local watch = {{ id = "{id}", binds = {{}} }}
+sdich_watches["{namespace}"] = watch
 local started = os.time()
 for _, button in ipairs({{ "mouse:272", "mouse:273", "mouse:274" }}) do
-  table.insert(sdich_clicks.binds, hl.bind(button, function()
+  table.insert(watch.binds, hl.bind(button, function()
     local pointer = hl.get_cursor_pos()
     local found = false
     for _, layer in ipairs(hl.get_layers()) do
@@ -73,11 +77,12 @@ end"#
 }
 
 /// Does nothing when a newer call of `bind_clicks` took over.
-fn unbind_clicks(id: &str) -> String {
+fn unbind_clicks(namespace: &str, id: &str) -> String {
     format!(
-        r#"if sdich_clicks and sdich_clicks.id == "{id}" then
-  for _, bind in ipairs(sdich_clicks.binds) do bind:remove() end
-  sdich_clicks = nil
+        r#"local watch = sdich_watches and sdich_watches["{namespace}"]
+if watch and watch.id == "{id}" then
+  for _, bind in ipairs(watch.binds) do bind:remove() end
+  sdich_watches["{namespace}"] = nil
 end"#
     )
 }
@@ -221,7 +226,7 @@ impl Hyprland {
                     clicked();
                 }
             }
-            let _ = hyprland.request(&format!("eval {}", unbind_clicks(&id)));
+            let _ = hyprland.request(&format!("eval {}", unbind_clicks(namespace, &id)));
         });
         Ok(watch)
     }

@@ -117,6 +117,19 @@ icon_for "The selection is cleared."
 wl-copy --primary --clear
 until_true 1 icon_gone || fail "the icon stayed after the selection was cleared"
 pass "AC-5 the icon left when the selection was cleared"
+# Selected by another program, so a click in the editor leaves the selection as it is.
+read -r x y < <(hyprctl activewindow -j | jq -r '"\(.at[0]) \(.at[1])"')
+binds() { hyprctl binds -j | jq '[.[] | select(.key | test("^mouse:27[234]$")) | select(.non_consuming)] | length'; }
+binds_are() { [ "$(binds)" = "$1" ]; }
+own=$(binds)
+icon_for "The click keeps this."
+until_true 1 binds_are $((own + 3)) || fail "$(binds) mouse binds with an icon, $own before"
+click $((x + 60)) $((y + 200))
+until_true 1 icon_gone || fail "the icon stayed after a click outside"
+[ "$(wl-paste -p -n)" = "The click keeps this." ] || fail "the click changed the selection, so this proves nothing"
+until_true 1 binds_are "$own" || fail "$(binds) mouse binds stayed, $own before"
+pass "AC-5 the icon left after a click outside, although the selection stayed"
+pointer 500 400
 icon_for "The first text."
 choose "The second text."
 until_true 1 icon_gone || fail "the icon stayed for a new selection"

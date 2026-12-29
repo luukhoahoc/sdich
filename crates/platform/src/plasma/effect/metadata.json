@@ -2,7 +2,7 @@
     "KPackageStructure": "KWin/Effect",
     "KPlugin": {
         "Category": "Tools",
-        "Description": "Closes the popup of sdich on a click outside. sdich loads it while the popup is open.",
+        "Description": "Closes the popup or the icons of sdich on a click outside. sdich loads it while they are open.",
         "EnabledByDefault": false,
         "Id": "sdich",
         "License": "MIT",
